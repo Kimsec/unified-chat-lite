@@ -549,6 +549,29 @@ h2 {
     padding: 10px 16px 16px;
 }
 
+.settings-group {
+    min-width: 0;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.side-column .settings-group > summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 12px;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.settings-group-rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 4px 12px 12px;
+}
+
 .settings-row {
     display: flex;
     justify-content: space-between;
@@ -775,6 +798,121 @@ h2 {
 
 .message-card:last-child {
     animation: fade-in 220ms ease;
+}
+
+.message-card.highlighted {
+    background: rgba(255, 209, 102, 0.09);
+    border-color: rgba(255, 209, 102, 0.4);
+}
+
+html:not(.overlay-mode) .message-card .author-name {
+    cursor: pointer;
+}
+
+html:not(.overlay-mode) .message-card .author-name:hover {
+    text-decoration: underline;
+}
+
+.user-card {
+    position: fixed;
+    z-index: 90;
+    width: min(300px, calc(100vw - 16px));
+    background: var(--bg-strong);
+    font-size: 0.88rem;
+}
+
+.user-card-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 12px 8px;
+}
+
+.user-card-header strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.user-card-messages {
+    display: grid;
+    gap: 5px;
+    max-height: 180px;
+    padding: 0 12px 10px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(124, 149, 184, 0.35) transparent;
+}
+
+.user-card-messages .deleted {
+    opacity: 0.6;
+    text-decoration: line-through;
+}
+
+.user-card-actions {
+    display: flex;
+    gap: 6px;
+    padding: 8px;
+    border-top: 1px solid var(--panel-border);
+}
+
+.user-card-actions > * {
+    flex: 1;
+    padding: 7px 4px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.8rem;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.user-card-actions > :hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.user-card-actions > .active {
+    border-color: rgba(255, 209, 102, 0.4);
+}
+
+.user-rules {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.user-rules:empty,
+.settings-row:has(+ .user-rules:not(:empty)) .user-rules-empty {
+    display: none;
+}
+
+.user-rules-empty {
+    color: var(--muted);
+    font-size: 0.8rem;
+}
+
+.user-rule {
+    max-width: 100%;
+    padding: 4px 9px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: 0.8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.user-rule:hover {
+    color: var(--text);
 }
 
 .repeat-count {
