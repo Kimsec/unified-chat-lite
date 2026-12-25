@@ -22,14 +22,12 @@ class Message:
     source_name: str = ""
     bits: int = 0
     notice: str = ""
-    # Internal only: lowercase login for CLEARCHAT (ban/timeout) matching on
-    # Twitch, where display names can differ from logins.
+    # Lowercase login: display names can differ from it. Used for ban matching
+    # and to identify the user in the browser.
     author_login: str = ""
 
     def to_payload(self) -> dict:
-        payload = asdict(self)
-        payload.pop("author_login", None)
-        return payload
+        return asdict(self)
 
 
 def prefix_text(prefix: str, text: str, emotes: list[dict]) -> tuple[str, list[dict]]:
