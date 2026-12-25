@@ -1,8 +1,10 @@
 """Anonymous Kick connector.
 
-Kick chat rides on a public Pusher WebSocket that accepts subscriptions to
-"chatrooms.<id>.v2" without any auth. Like the Twitch connector this holds ONE
-Pusher socket for the whole process and subscribes/unsubscribes per chatroom.
+Kick chat is readable as a guest over a public WebSocket with channels named
+"chatrooms.<id>.v2". Kick is moving from Pusher to Centrifugo; the events are
+the same, so Centrifugo is tried first and Pusher is the fallback. Like the
+Twitch connector this holds ONE socket for the whole process and
+subscribes/unsubscribes per chatroom.
 
 The only awkward part is resolving channel slug → chatroom id: that endpoint
 sits behind Cloudflare, which 403s plain HTTP clients, so the lookup uses
@@ -29,6 +31,7 @@ logger = logging.getLogger(__name__)
 PUSHER_URL = "wss://ws-{cluster}.pusher.com/app/{key}?protocol=7&client=js&version=8.4.0&flash=false"
 # Kick hands out its Pusher app key via this endpoint and rotates it.
 REALTIME_API = "https://web.kick.com/api/v1/realtime/connection"
+TOKEN_API = "https://web.kick.com/api/v1/realtime/auth/connection"
 FALLBACK_PUSHER = ("34bf7a0ff419a2a775b9", "us2")
 CHANNEL_API = "https://kick.com/api/v2/channels/{slug}"
 VIEWER_POLL_SECONDS = 60
@@ -39,6 +42,7 @@ SUB_EVENT = "App\\Events\\SubscriptionEvent"
 GIFT_EVENT = "App\\Events\\GiftedSubscriptionsEvent"
 HOST_EVENT = "App\\Events\\StreamHostEvent"
 CLEAR_EVENT = "App\\Events\\ChatroomClearEvent"
+BAN_EVENT = "App\\Events\\UserBannedEvent"
 
 EMOTE_MARKER_RE = re.compile(r"\[emote:(\d+):([^\]]*)\]")
 
@@ -100,6 +104,10 @@ class KickChat:
         self._ws = None
         self._task: asyncio.Task | None = None
         self._backoff = 1.0
+        self._centrifugo = True
+        self._live = False  # a chatroom was accepted on the current socket
+        self._command_id = 0
+        self._pending: dict[int, str] = {}  # Centrifugo command id -> channel name
 
     async def join(self, slug: str) -> None:
         await self.hub.publish_status(
@@ -132,6 +140,7 @@ class KickChat:
             await self._subscribe(slug)
 
     async def part(self, slug: str) -> None:
+        names = self._channel_names(slug)
         chatroom_id = self.rooms.pop(slug, None)
         if chatroom_id is None:
             return
@@ -141,11 +150,11 @@ class KickChat:
         if channel_id:
             self.channel_slugs.pop(channel_id, None)
         if self._ws is not None:
-            names = [f"chatrooms.{chatroom_id}.v2"]
-            if channel_id:
-                names += [f"channel.{channel_id}", f"channel_{channel_id}"]
             for name in names:
-                await self._send({"event": "pusher:unsubscribe", "data": {"channel": name}})
+                if self._centrifugo:
+                    await self._command("unsubscribe", {"channel": name})
+                else:
+                    await self._send({"event": "pusher:unsubscribe", "data": {"channel": name}})
 
     async def _lookup_ids(self, slug: str) -> tuple[int, int | None] | None:
         async with AsyncSession(impersonate="chrome") as session:
@@ -172,24 +181,36 @@ class KickChat:
                 logger.warning("kick viewer count failed for %s: %s", slug, exc)
             await asyncio.sleep(VIEWER_POLL_SECONDS)
 
+    async def _realtime_post(self, url: str, body: dict) -> dict:
+        async with AsyncSession(impersonate="chrome") as session:
+            response = await session.post(
+                url,
+                json=body,
+                headers={"Referer": "https://kick.com", "x-app-platform": "web"},
+                timeout=15,
+            )
+            response.raise_for_status()
+            return response.json().get("data") or {}
+
+    async def _credentials(self, provider: str, client_id: str) -> dict:
+        data = await self._realtime_post(REALTIME_API, {
+            "client": {"id": client_id, "type": "web"},
+            "capabilities": {"accepted_providers": [{"provider": provider}]},
+        })
+        for conn in data.get("connections") or []:
+            if conn.get("provider") == provider:
+                return conn.get("credentials") or {}
+        return {}
+
+    async def _guest_token(self, client_id: str) -> str:
+        return (await self._realtime_post(TOKEN_API, {"client_id": client_id}))["token"]
+
     async def _pusher_url(self) -> str:
         key, cluster = FALLBACK_PUSHER
         try:
-            async with AsyncSession(impersonate="chrome") as session:
-                response = await session.post(
-                    REALTIME_API,
-                    json={
-                        "client": {"id": str(uuid.uuid4()), "type": "web"},
-                        "capabilities": {"accepted_providers": [{"provider": "pusher"}]},
-                    },
-                    headers={"Referer": "https://kick.com", "x-app-platform": "web"},
-                    timeout=15,
-                )
-                for conn in (response.json().get("data") or {}).get("connections") or []:
-                    creds = conn.get("credentials") or {}
-                    if conn.get("provider") == "pusher" and creds.get("app_key") and creds.get("cluster"):
-                        key, cluster = creds["app_key"], creds["cluster"]
-                        break
+            creds = await self._credentials("pusher", str(uuid.uuid4()))
+            if creds.get("app_key") and creds.get("cluster"):
+                key, cluster = creds["app_key"], creds["cluster"]
         except Exception as exc:
             logger.warning("kick realtime config lookup failed: %s", exc)
         return PUSHER_URL.format(key=key, cluster=cluster)
@@ -200,28 +221,102 @@ class KickChat:
         except Exception:
             pass  # the read loop notices the dead socket and reconnects
 
-    async def _subscribe(self, slug: str) -> None:
+    async def _command(self, method: str, params: dict) -> None:
+        self._command_id += 1
+        await self._send({"id": self._command_id, method: params})
+
+    def _channel_names(self, slug: str) -> list[str]:
         names = [f"chatrooms.{self.rooms[slug]}.v2"] if slug in self.rooms else []
         channel_id = self.channel_ids.get(slug)
         if channel_id:
-            names += [f"channel.{channel_id}", f"channel_{channel_id}"]
-        for name in names:
-            await self._send({"event": "pusher:subscribe", "data": {"auth": "", "channel": name}})
+            names.append(f"channel_{channel_id}")  # Kicks gifts
+        return names
+
+    async def _subscribe(self, slug: str) -> None:
+        for name in self._channel_names(slug):
+            if self._centrifugo:
+                self._pending[self._command_id + 1] = name
+                await self._command("subscribe", {"channel": name})
+            else:
+                await self._send({"event": "pusher:subscribe", "data": {"auth": "", "channel": name}})
+
+    async def _run_pusher(self) -> None:
+        async with websockets.connect(await self._pusher_url()) as ws:
+            self._ws = ws
+            for slug in list(self.rooms):
+                await self._subscribe(slug)
+            async for raw in ws:
+                try:
+                    frame = json.loads(raw)
+                except json.JSONDecodeError:
+                    continue
+                await self._handle_frame(frame)
+
+    async def _run_centrifugo(self) -> None:
+        client_id = str(uuid.uuid4())
+        url = str((await self._credentials("centrifugo", client_id)).get("url") or "")
+        if not url.startswith("wss://"):
+            raise RuntimeError("no Centrifugo connection offered")
+        token = await self._guest_token(client_id)
+        self._pending.clear()
+        async with websockets.connect(url) as ws:
+            await ws.send(json.dumps({"id": 0xFFFF, "connect": {"token": token, "name": "js"}}))
+            refresh_task: asyncio.Task | None = None
+            try:
+                async for raw in ws:
+                    for line in str(raw).strip().split("\n"):
+                        reply = json.loads(line)
+                        if not reply:  # server ping
+                            await ws.send("{}")
+                        elif "connect" in reply:
+                            self._ws = ws
+                            if reply["connect"].get("expires"):
+                                refresh_task = asyncio.create_task(
+                                    self._refresh_token(client_id, reply["connect"]["ttl"])
+                                )
+                            for slug in list(self.rooms):
+                                await self._subscribe(slug)
+                        elif self._ws is None:
+                            raise RuntimeError(f"connect refused: {reply.get('error')}")
+                        else:
+                            await self._handle_reply(reply)
+            finally:
+                if refresh_task is not None:
+                    refresh_task.cancel()
+
+    async def _refresh_token(self, client_id: str, ttl: int) -> None:
+        """Kick closes the socket when the guest token expires."""
+        while True:
+            await asyncio.sleep(ttl * 0.8)
+            try:
+                await self._command("refresh", {"token": await self._guest_token(client_id)})
+            except Exception as exc:
+                logger.warning("kick token refresh failed: %s", exc)
+
+    async def _handle_reply(self, reply: dict) -> None:
+        """Translate Centrifugo replies to the Pusher frames they correspond to."""
+        name = self._pending.pop(reply.get("id"), None)
+        push = reply.get("push") or {}
+        if name and "error" not in reply:
+            await self._handle_frame({"event": "pusher_internal:subscription_succeeded", "channel": name})
+        elif name and name.startswith("chatrooms."):
+            # Kick allows 128 channels per socket; let the other provider take over.
+            self._live = False
+            raise RuntimeError(f"subscription refused: {reply['error']}")
+        elif isinstance((push.get("pub") or {}).get("data"), dict):
+            await self._handle_frame({**push["pub"]["data"], "channel": push.get("channel")})
 
     async def _run(self) -> None:
         while self.rooms:
+            self._live = False
             try:
-                async with websockets.connect(await self._pusher_url()) as ws:
-                    self._ws = ws
-                    for slug in list(self.rooms):
-                        await self._subscribe(slug)
-                    self._backoff = 1.0
-                    async for frame in ws:
-                        await self._handle_frame(str(frame))
+                await (self._run_centrifugo() if self._centrifugo else self._run_pusher())
             except Exception as exc:
-                logger.warning("kick pusher connection error: %s", exc)
+                logger.warning("kick connection error: %s", exc)
             finally:
                 self._ws = None
+            if not self._live:
+                self._centrifugo = not self._centrifugo
             if not self.rooms:
                 break
             for slug in self.rooms:
@@ -232,11 +327,7 @@ class KickChat:
             await asyncio.sleep(self._backoff)
             self._backoff = min(self._backoff * 2, 30.0)
 
-    async def _handle_frame(self, raw: str) -> None:
-        try:
-            frame = json.loads(raw)
-        except json.JSONDecodeError:
-            return
+    async def _handle_frame(self, frame: dict) -> None:
         event = frame.get("event") or ""
 
         if event == "pusher:ping":
@@ -247,7 +338,7 @@ class KickChat:
         match = re.match(r"chatrooms\.(\d+)\.", channel_name)
         slug = self.slugs.get(int(match.group(1))) if match else None
         if slug is None:
-            alt = re.match(r"channel[._](\d+)$", channel_name)
+            alt = re.match(r"channel_(\d+)$", channel_name)
             alt_slug = self.channel_slugs.get(int(alt.group(1))) if alt else None
             if alt_slug and event == "KicksGifted":
                 try:
@@ -260,6 +351,8 @@ class KickChat:
             return
 
         if event == "pusher_internal:subscription_succeeded":
+            self._live = True
+            self._backoff = 1.0
             await self.hub.publish_status(
                 self.platform, slug, "ok", "connected", f"Connected to {slug}"
             )
@@ -277,6 +370,14 @@ class KickChat:
             message_id = (data.get("message") or {}).get("id")
             if message_id:
                 await self.hub.publish_deleted(self.platform, slug, message_id=str(message_id))
+        elif event == BAN_EVENT:
+            try:
+                data = json.loads(frame.get("data") or "{}")
+            except json.JSONDecodeError:
+                return
+            login = str((data.get("user") or {}).get("slug") or "").lower()
+            if login:
+                await self.hub.publish_deleted(self.platform, slug, author_login=login)
         elif event == CLEAR_EVENT:
             await self.hub.publish_deleted(self.platform, slug)
         elif event in (SUB_EVENT, GIFT_EVENT, HOST_EVENT):
