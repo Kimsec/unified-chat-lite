@@ -44,6 +44,7 @@ shareable as links: `https://unified-chat.com/?twitch=channelname&kick=channelna
   page back. The state lives in the URL (`?expand=1`), so a bookmark or shared
   link opens straight into it.
 - **First message** — someone's first message ever in a Twitch channel is marked.
+- **TikTok questions** — Q&A questions from viewers show in chat as "Question: …".
 - **User menu** — click a name to see that user's recent messages, open their
   profile, highlight or hide them. Kept only in your browser; undo under Settings.
 - **Combined viewers** — a badge sums the live viewers of every connected
