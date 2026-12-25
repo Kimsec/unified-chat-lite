@@ -26,9 +26,11 @@ import logging
 import random
 import re
 import time
+from collections import deque
 
 from curl_cffi.requests import AsyncSession
 
+from ..hub import RECENT_LIMIT
 from ..models import Message, prefix_text
 
 logger = logging.getLogger(__name__)
@@ -107,15 +109,19 @@ class YouTubeChat:
     def __init__(self, hub):
         self.hub = hub
         self.tasks: dict[str, asyncio.Task] = {}
+        # Bans name a channel id; this maps recent ids to the author shown.
+        self.authors: dict[str, deque[tuple[str, str]]] = {}
 
     async def join(self, name: str) -> None:
         await self.hub.publish_status(
             self.platform, name, "warn", "connecting", f"Looking up {name}…"
         )
+        self.authors[name] = deque(maxlen=RECENT_LIMIT)
         self.tasks[name] = asyncio.create_task(self._run(name))
 
     async def part(self, name: str) -> None:
         task = self.tasks.pop(name, None)
+        self.authors.pop(name, None)
         if task is not None:
             task.cancel()
 
@@ -307,7 +313,12 @@ class YouTubeChat:
                 else:
                     await self._publish_system(name, item)
                 continue
-            deleted = action.get("markChatItemAsDeletedAction")
+            banned = (action.get("removeChatItemByAuthorAction") or {}).get("externalChannelId")
+            if banned:
+                for login in {author for channel_id, author in self.authors.get(name, ()) if channel_id == banned}:
+                    await self.hub.publish_deleted(self.platform, name, author_login=login)
+                continue
+            deleted = action.get("markChatItemAsDeletedAction") or action.get("removeChatItemAction")
             if deleted and deleted.get("targetItemId"):
                 await self.hub.publish_deleted(
                     self.platform, name, message_id=str(deleted["targetItemId"])
@@ -326,6 +337,10 @@ class YouTubeChat:
 
     async def _publish_system(self, name: str, item: dict) -> None:
         """Super Chats/Stickers, memberships and gifts, each its own renderer."""
+        jewels = item.get("giftMessageViewModel")
+        if jewels:
+            await self._publish_jewels(name, jewels)
+            return
         paid = item.get("liveChatPaidMessageRenderer")
         sticker = item.get("liveChatPaidStickerRenderer")
         member = item.get("liveChatMembershipItemRenderer")
@@ -377,11 +392,27 @@ class YouTubeChat:
             kind="system",
         ))
 
+    async def _publish_jewels(self, name: str, gift: dict) -> None:
+        author = str((gift.get("authorName") or {}).get("content") or "Someone").strip()
+        action = str((gift.get("text") or {}).get("content") or "sent a gift").strip()
+        await self.hub.publish_message(Message(
+            platform=self.platform,
+            id=str(gift.get("id") or f"{time.time()}-{random.random()}"),
+            channel=name,
+            author=author,
+            text=f"{author} {action}!",
+            timestamp=int(time.time() * 1000),
+            author_login=author.lower(),
+            kind="system",
+        ))
+
     async def _publish(self, name: str, renderer: dict) -> None:
         text, emotes = parse_runs((renderer.get("message") or {}).get("runs") or [])
         if not text.strip():
             return
         author = str((renderer.get("authorName") or {}).get("simpleText") or "Unknown")
+        if name in self.authors:
+            self.authors[name].append((str(renderer.get("authorExternalChannelId") or ""), author.lower()))
         badges = []
         for badge in renderer.get("authorBadges") or []:
             badge_renderer = badge.get("liveChatAuthorBadgeRenderer") or {}
