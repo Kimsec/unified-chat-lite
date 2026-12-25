@@ -45,8 +45,15 @@ shareable as links: `https://unified-chat.com/?twitch=channelname&kick=channelna
   link opens straight into it.
 - **Combined viewers** — a badge sums the live viewers of every connected
   stream; hover for the per-platform split, also shown under Connector Status.
-- **Stream player** — press ▶ in the expanded chat to watch Twitch, Kick or
-  YouTube (once live) above the chat. Starts muted; platform icons switch source.
+- **Stream player** — press ▶ Watch to see Twitch, Kick or YouTube (once live)
+  with the chat. Starts muted; platform icons switch source.
+- **Cinema mode** — video on the left, chat on the right, on true black. Drag
+  the divider to resize the chat. Wide screens only, elsewhere the video sits
+  above the chat.
+- **Fullscreen** — ⛶ shows video and chat together, in any layout. Not
+  available on iPhone; add the site to the home screen instead.
+- **Stays awake** — the screen doesn't turn off while you watch or, on phones,
+  read the expanded chat.
 - **Alert sounds** — paste your StreamElements/Streamlabs alert overlay URLs
   under Settings → Alert sounds and they play in the expanded chat. Stored
   only in your browser, never on the server.
@@ -76,6 +83,7 @@ All toggles live in the sidebar and are stored locally in the browser:
 | 7TV/BTTV/FFZ emotes | on | third-party emotes in Twitch and Kick chats |
 | Highlight mentions | on | highlight messages @-mentioning a connected channel |
 | 24-hour clock | on | 24h vs 12h timestamps |
+| OLED black | off | true black background instead of dark blue |
 | Text size | 16 px | chat text size |
 | Alert sounds | – | alert overlay URLs whose sounds play in the expanded chat |
 
