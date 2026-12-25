@@ -25,6 +25,7 @@ class Message:
     # Lowercase login: display names can differ from it. Used for ban matching
     # and to identify the user in the browser.
     author_login: str = ""
+    first: bool = False  # Twitch: the user's first message ever in this channel
 
     def to_payload(self) -> dict:
         return asdict(self)

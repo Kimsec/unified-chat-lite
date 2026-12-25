@@ -291,6 +291,7 @@ class TwitchChat:
             timestamp=int(tags.get("tmi-sent-ts") or time.time() * 1000),
             author_login=login.lower(),
             kind="system" if bits or notice else "chat",
+            first=tags.get("first-msg") == "1" and not source,
             avatar_url=source.get("avatar_url", ""),
             source_name=source.get("name", ""),
             bits=bits,

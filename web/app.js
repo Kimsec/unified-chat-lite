@@ -527,7 +527,7 @@ function userRule(message) {
 function repeatKey(message) {
   if (!groupRepeats || isOverlay || message.kind === "system" || message.bits > 0) return "";
   if (mentionRegex?.test(message.text)) return ""; // messages to the streamer stay visible
-  if (userRule(message) === "highlight") return "";
+  if (message.first || userRule(message) === "highlight") return "";
   return JSON.stringify([message.platform, message.channel, message.text.trim()]);
 }
 
@@ -617,6 +617,8 @@ function messageMarkup(message) {
   if (highlightMentions && message.kind !== "system" && mentionRegex?.test(message.text)) {
     messageClass += " mention";
   }
+  const first = message.first && !isOverlay;
+  if (first) messageClass += " first";
   if (userRule(message) === "highlight") messageClass += " highlighted";
   if (message.kind === "system") {
     const paid = message.bits > 0 || Boolean(message.notice);
@@ -633,7 +635,7 @@ function messageMarkup(message) {
   const authorStyle = readableColor ? `style="color:${readableColor}"` : "";
   return `
     <article class="${messageClass}" data-platform="${message.platform}"${overlayFadeStyle(message)}>
-      <span class="message-topline"><span class="message-time">${formatTime(message.timestamp)}</span> ${showPlatform ? platformMarkup(message.platform) : ""}${sourceAvatarMarkup(message)}${badgesMarkup(message)}<span class="author-name" ${authorStyle}>${escapeHtml(message.author)}:</span> <span class="message-text">${renderMessageText(message.text, message.emotes, message.platform, message.bits)}</span></span>
+      <span class="message-topline"><span class="message-time">${formatTime(message.timestamp)}</span> ${showPlatform ? platformMarkup(message.platform) : ""}${sourceAvatarMarkup(message)}${badgesMarkup(message)}<span class="author-name" ${authorStyle}>${escapeHtml(message.author)}:</span> <span class="message-text">${renderMessageText(message.text, message.emotes, message.platform, message.bits)}</span>${first ? ` <span class="first-label">First message</span>` : ""}</span>
     </article>
   `;
 }

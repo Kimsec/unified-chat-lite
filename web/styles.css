@@ -800,6 +800,18 @@ h2 {
     animation: fade-in 220ms ease;
 }
 
+.message-card.first {
+    background: rgba(169, 112, 255, 0.08);
+    border-color: rgba(169, 112, 255, 0.38);
+}
+
+.first-label {
+    margin-left: 6px;
+    color: #bf94ff;
+    font-size: 0.82em;
+    white-space: nowrap;
+}
+
 .message-card.highlighted {
     background: rgba(255, 209, 102, 0.09);
     border-color: rgba(255, 209, 102, 0.4);
