@@ -395,6 +395,21 @@ function readClockPreference() {
   }
 }
 
+// True black background; opt-in.
+const OLED_STORAGE_KEY = "oledBlack";
+let oledBlack = false;
+try {
+  oledBlack = window.localStorage.getItem(OLED_STORAGE_KEY) === "true";
+} catch (_) {}
+
+function applyOled(value) {
+  oledBlack = Boolean(value);
+  if (isOverlay) return; // the OBS overlay stays transparent
+  document.documentElement.classList.toggle("oled", oledBlack);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", oledBlack ? "#000000" : "#09111f");
+}
+applyOled(oledBlack);
+
 function formatTime(timestamp) {
   return new Date(timestamp).toLocaleTimeString([], {
     hour: "2-digit",
@@ -454,6 +469,9 @@ if (syncChannel) {
         break;
       case "alertUrls":
         applyPopoutAlerts(payload.urls);
+        break;
+      case "oledBlack":
+        applyOled(payload.value);
         break;
       case "use24hClock":
         use24hClock = Boolean(payload.value);
@@ -544,12 +562,23 @@ function isNearBottom() {
 
 const scrollBottomBtn = document.getElementById("scroll-bottom");
 let unseenCount = 0;
+let feedPinned = true;
+let feedSize = "";
+const measureFeed = () => `${feedEl.clientWidth}x${feedEl.clientHeight}`;
 
 function updateScrollButton() {
   scrollBottomBtn.textContent = unseenCount ? `↓ ${unseenCount}` : "↓";
 }
 
+// Text rewraps when the feed changes size; stay at the newest message if we were there.
+new ResizeObserver(() => {
+  feedSize = measureFeed();
+  if (feedPinned) feedEl.scrollTop = feedEl.scrollHeight;
+}).observe(feedEl);
+
 feedEl.addEventListener("scroll", () => {
+  // A resize can fire scroll before the observer runs; that isn't the user scrolling.
+  if (measureFeed() === feedSize) feedPinned = isNearBottom();
   if (isNearBottom()) {
     unseenCount = 0;
     updateScrollButton();
@@ -843,11 +872,32 @@ if (channelsFormEl) {
   }
 }
 
+// Collapsible side panels; only the closed ones are remembered.
+const FOLDS_STORAGE_KEY = "closedPanels";
+const folds = [...document.querySelectorAll(".fold")];
+try {
+  const closed = JSON.parse(window.localStorage.getItem(FOLDS_STORAGE_KEY) || "[]");
+  for (const fold of folds) fold.open = !closed.includes(fold.dataset.fold);
+} catch (_) {}
+for (const fold of folds) {
+  fold.addEventListener("toggle", () => {
+    try {
+      window.localStorage.setItem(
+        FOLDS_STORAGE_KEY,
+        JSON.stringify(folds.filter((item) => !item.open).map((item) => item.dataset.fold))
+      );
+    } catch (_) {}
+  });
+}
+
 document.querySelectorAll(".filter-button[data-platform]").forEach((button) => {
+  button.innerHTML = PLATFORM_SVGS[button.dataset.platform];
+  button.setAttribute("aria-pressed", "true");
   button.addEventListener("click", () => {
     const platform = button.dataset.platform;
     state.filters[platform] = !state.filters[platform];
     button.classList.toggle("active", state.filters[platform]);
+    button.setAttribute("aria-pressed", String(state.filters[platform]));
     renderMessages();
   });
 });
@@ -877,6 +927,7 @@ function setExpanded(on, { animate = true } = {}) {
   const firstRect = feedPanelEl.getBoundingClientRect();
   const wasNearBottom = isNearBottom();
   isExpanded = on;
+  if (!on && document.fullscreenElement) document.exitFullscreen();
   document.documentElement.classList.toggle("expand-mode", on);
 
   const params = new URLSearchParams(window.location.search);
@@ -931,7 +982,7 @@ if (expandToggleBtn) {
   expandToggleBtn.addEventListener("click", () => setExpanded(true));
   document.getElementById("expand-exit").addEventListener("click", () => setExpanded(false));
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !isExpanded) return;
+    if (event.key !== "Escape" || !isExpanded || document.fullscreenElement) return;
     if (infoOverlayEl && !infoOverlayEl.classList.contains("hidden")) return;
     setExpanded(false);
   });
@@ -994,6 +1045,19 @@ if (toggleClock) {
     } catch (_) {}
     renderMessages();
     broadcast({ type: "use24hClock", value: use24hClock });
+  });
+}
+
+const toggleOled = document.getElementById("toggle-oled");
+if (toggleOled) {
+  toggleOled.classList.toggle("active", oledBlack);
+  toggleOled.addEventListener("click", () => {
+    applyOled(!oledBlack);
+    toggleOled.classList.toggle("active", oledBlack);
+    try {
+      window.localStorage.setItem(OLED_STORAGE_KEY, String(oledBlack));
+    } catch (_) {}
+    broadcast({ type: "oledBlack", value: oledBlack });
   });
 }
 
@@ -1066,25 +1130,101 @@ const playerFrameEl = document.getElementById("player-frame");
 const playerToggleEl = document.getElementById("player-toggle");
 const playerSourcesEl = document.getElementById("player-sources");
 
-const playerState = { open: false, source: null, channels: {} };
+const cinemaToggleEl = document.getElementById("cinema-toggle");
+const fullscreenToggleEl = document.getElementById("fullscreen-toggle");
+const cinemaResizerEl = document.getElementById("cinema-resizer");
+// Keep in sync with the .cinema-toggle media query in styles.css.
+const cinemaScreen = window.matchMedia("(min-width: 900px), (min-width: 700px) and (orientation: landscape)");
+const CINEMA_MIN_CHAT = 260;
+
+const playerState = { open: false, source: null, cinema: undefined, chatWidth: null, channels: {} };
 try {
   const stored = JSON.parse(window.localStorage.getItem(PLAYER_STORAGE_KEY) || "{}");
   playerState.open = Boolean(stored.open);
   playerState.source = stored.source || null;
+  if (typeof stored.cinema === "boolean") playerState.cinema = stored.cinema;
+  if (Number.isFinite(stored.chatWidth)) playerState.chatWidth = stored.chatWidth;
 } catch (_) {}
 
 function savePlayerState() {
   try {
     window.localStorage.setItem(
       PLAYER_STORAGE_KEY,
-      JSON.stringify({ open: playerState.open, source: playerState.source })
+      JSON.stringify({
+        open: playerState.open,
+        source: playerState.source,
+        cinema: playerState.cinema,
+        chatWidth: playerState.chatWidth,
+      })
     );
   } catch (_) {}
+}
+
+let cinemaIdleTimer = null;
+
+function isCinema() {
+  return document.documentElement.classList.contains("cinema-mode");
+}
+
+function wakeCinemaControls() {
+  document.documentElement.classList.remove("cinema-idle");
+  clearTimeout(cinemaIdleTimer);
+  if (!isCinema()) return;
+  cinemaIdleTimer = setTimeout(() => document.documentElement.classList.add("cinema-idle"), 3000);
+}
+
+// Only flips classes: moving the iframe in the DOM would restart the stream.
+function updateCinema() {
+  const root = document.documentElement;
+  const wasCinema = isCinema();
+  const on = Boolean(playerState.cinema) && root.classList.contains("player-open") && cinemaScreen.matches;
+  root.classList.toggle("cinema-mode", on);
+  if (playerState.chatWidth) root.style.setProperty("--cinema-chat", `${playerState.chatWidth}px`);
+  cinemaToggleEl.classList.toggle("active", on);
+  cinemaToggleEl.title = on ? "Leave cinema mode" : "Cinema mode";
+  if (on !== wasCinema) wakeCinemaControls();
+  updateWakeLock();
+}
+
+// Keeps the screen on while watching; on a PC only with the player open, so an idle popout can still sleep.
+const touchScreen = window.matchMedia("(pointer: coarse)");
+let wakeLock = null;
+let wakeLockPending = false;
+
+function wantsWakeLock() {
+  return !isOverlay && (isPopout || isExpanded) && !document.hidden && (touchScreen.matches || playerState.open);
+}
+
+async function updateWakeLock() {
+  if (!navigator.wakeLock || wakeLockPending) return; // needs HTTPS or localhost
+  const held = Boolean(wakeLock) && !wakeLock.released;
+  if (held === wantsWakeLock()) return;
+  wakeLockPending = true;
+  let changed = true;
+  try {
+    if (held) {
+      await wakeLock.release();
+    } else {
+      wakeLock = await navigator.wakeLock.request("screen");
+    }
+  } catch (_) {
+    changed = false; // refused, e.g. low battery; the next tap retries
+  }
+  wakeLockPending = false;
+  if (changed) updateWakeLock(); // the view may have changed while waiting
+}
+document.addEventListener("visibilitychange", updateWakeLock);
+document.addEventListener("click", updateWakeLock);
+
+function setCinemaChatWidth(width) {
+  playerState.chatWidth = Math.round(Math.max(CINEMA_MIN_CHAT, Math.min(width, window.innerWidth / 2)));
+  document.documentElement.style.setProperty("--cinema-chat", `${playerState.chatWidth}px`);
 }
 
 function renderPlayer() {
   if (!playerPaneEl || isOverlay) return; // no player inside an OBS overlay
   document.documentElement.classList.toggle("player-open", playerState.open && (isPopout || isExpanded));
+  updateCinema();
   if (!isPopout && !isExpanded) {
     // Player only lives in the expanded chat on the main page; drop any playing iframe.
     playerPaneEl.classList.add("hidden");
@@ -1133,6 +1273,57 @@ if (playerToggleEl) {
     playerState.source = button.dataset.platform;
     savePlayerState();
     renderPlayer();
+  });
+}
+
+if (cinemaToggleEl && !isOverlay) {
+  document.getElementById("watch-toggle")?.addEventListener("click", () => {
+    playerState.open = true;
+    playerState.cinema ??= true;
+    savePlayerState();
+    setExpanded(true);
+  });
+  cinemaToggleEl.addEventListener("click", () => {
+    playerState.cinema = !playerState.cinema;
+    savePlayerState();
+    updateCinema();
+  });
+  cinemaScreen.addEventListener("change", updateCinema);
+
+  fullscreenToggleEl.classList.toggle("hidden", !document.fullscreenEnabled);
+  fullscreenToggleEl.addEventListener("click", () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+    } else {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+  });
+  document.addEventListener("fullscreenchange", () => {
+    fullscreenToggleEl.title = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen";
+  });
+
+  for (const type of ["pointermove", "pointerdown", "keydown", "focusin"]) {
+    document.addEventListener(type, wakeCinemaControls, { passive: true });
+  }
+
+  cinemaResizerEl.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    cinemaResizerEl.setPointerCapture(event.pointerId);
+    document.documentElement.classList.add("cinema-resizing");
+  });
+  cinemaResizerEl.addEventListener("pointermove", (event) => {
+    if (cinemaResizerEl.hasPointerCapture(event.pointerId)) setCinemaChatWidth(window.innerWidth - event.clientX);
+  });
+  cinemaResizerEl.addEventListener("lostpointercapture", () => {
+    document.documentElement.classList.remove("cinema-resizing");
+    savePlayerState();
+  });
+  cinemaResizerEl.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: 20, ArrowRight: -20 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    setCinemaChatWidth(feedPanelEl.offsetWidth + step);
+    savePlayerState();
   });
 }
 

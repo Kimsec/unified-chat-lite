@@ -61,9 +61,13 @@
                 <button id="scroll-bottom" class="scroll-bottom hidden" type="button" title="Scroll to bottom">&darr;</button>
             </div>
         </section>
+        <div id="cinema-resizer" class="cinema-resizer" role="separator" aria-orientation="vertical"
+            aria-label="Chat width" tabindex="0"></div>
         <div class="player-controls">
             <div id="player-sources" class="player-sources hidden"></div>
             <span class="viewer-badge hidden"></span>
+            <button id="cinema-toggle" class="player-toggle cinema-toggle" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M3 5h18v14H3zM15 5v14"/></svg></button>
+            <button id="fullscreen-toggle" class="player-toggle fullscreen-toggle" type="button" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
             <button id="player-toggle" class="player-toggle" type="button" title="Show stream player">&#9654;</button>
         </div>
         <div id="alert-frames" class="alert-frames" aria-hidden="true"></div>

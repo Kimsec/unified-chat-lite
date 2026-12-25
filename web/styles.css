@@ -14,6 +14,7 @@
     --warn: #ffd166;
     --danger: #ff7b7b;
     --shadow: 0 30px 70px rgba(0, 0, 0, 0.35);
+    --notice-bg: #0d1626;
 }
 
 * {
@@ -26,7 +27,6 @@ body {
     height: 100%;
     background:
         radial-gradient(circle at top left, rgba(145, 70, 255, 0.18), transparent 30%),
-        radial-gradient(circle at top right, rgba(83, 252, 24, 0.12), transparent 26%),
         linear-gradient(160deg, #09111f 0%, #050910 65%, #020408 100%);
     color: var(--text);
     font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
@@ -34,7 +34,12 @@ body {
 }
 
 body {
-    padding: 28px;
+    padding: 14px 28px;
+}
+
+/* Room for the fixed announcement banner. */
+html:not(.expand-mode) body[data-mode="main"].has-announcement {
+    padding-top: 36px;
 }
 
 .app-shell {
@@ -94,7 +99,7 @@ h2 {
     display: grid;
     grid-template-columns: 320px minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
-    gap: 20px;
+    gap: 14px;
     align-items: stretch;
     flex: 1;
     min-height: 0;
@@ -107,7 +112,7 @@ h2 {
     grid-row: 2;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 14px;
     min-height: 0;
     overflow-y: auto;
     scrollbar-width: thin;
@@ -154,12 +159,11 @@ h2 {
 }
 
 .feed-panel > .panel-header {
-    padding: 10px 14px 4px;
+    padding: 6px 14px 2px;
     gap: 10px;
 }
 
-.channels-panel .panel-header,
-.controls-panel .panel-header {
+.side-column .panel-header {
     padding: 10px 16px 0;
 }
 
@@ -265,13 +269,36 @@ h2 {
     font: inherit;
 }
 
-.controls-panel .filter-row {
-    padding: 10px 16px 14px;
-    gap: 8px;
+.fold > summary {
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
 }
 
-.filter-row {
-    padding: 20px 22px 22px;
+.fold > summary::-webkit-details-marker {
+    display: none;
+}
+
+.fold > summary::after {
+    content: "";
+    width: 11px;
+    height: 11px;
+    color: var(--muted);
+    background:
+        linear-gradient(currentColor, currentColor) center / 11px 1px no-repeat,
+        linear-gradient(currentColor, currentColor) center / 1px 11px no-repeat;
+}
+
+.fold[open] > summary::after {
+    background-size: 11px 1px, 0 0;
+}
+
+.fold > summary:hover::after {
+    color: var(--text);
+}
+
+.side-column .fold:not([open]) > summary {
+    padding-bottom: 10px;
 }
 
 .status-grid {
@@ -450,9 +477,10 @@ h2 {
 
 
 .filter-row {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    padding: 10px 16px 14px;
 }
 
 .ghost-button {
@@ -468,70 +496,51 @@ h2 {
 }
 
 .filter-button {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 7px;
-    padding: 7px 12px;
-    font: inherit;
-    font-size: 0.85rem;
+    justify-content: center;
+    height: 36px;
+    padding: 0;
     border-radius: 10px;
     background: rgba(255, 255, 255, 0.03);
     border: 1px solid rgba(255, 255, 255, 0.07);
-    color: var(--muted);
     cursor: pointer;
-    transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
+    transition: border-color 160ms ease, background 160ms ease;
+}
+
+.filter-button svg,
+.filter-button img {
+    height: 18px;
+    width: auto;
+    opacity: 0.35;
+    filter: grayscale(1);
+    transition: opacity 160ms ease, filter 160ms ease;
+}
+
+.filter-button.active svg,
+.filter-button.active img {
+    opacity: 1;
+    filter: none;
 }
 
 .filter-button:hover {
     background: rgba(255, 255, 255, 0.07);
 }
 
-.filter-button.active {
-    color: var(--text);
-}
-
-.chip-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.22);
-    transition: background 160ms ease, box-shadow 160ms ease;
-}
-
 .filter-button.active[data-platform="twitch"] {
     border-color: rgba(145, 70, 255, 0.45);
-}
-
-.filter-button.active[data-platform="twitch"] .chip-dot {
-    background: var(--twitch);
-    box-shadow: 0 0 8px var(--twitch);
 }
 
 .filter-button.active[data-platform="youtube"] {
     border-color: rgba(255, 0, 0, 0.5);
 }
 
-.filter-button.active[data-platform="youtube"] .chip-dot {
-    background: var(--youtube);
-    box-shadow: 0 0 8px var(--youtube);
-}
-
 .filter-button.active[data-platform="kick"] {
     border-color: rgba(83, 252, 24, 0.4);
 }
 
-.filter-button.active[data-platform="kick"] .chip-dot {
-    background: var(--kick);
-    box-shadow: 0 0 8px var(--kick);
-}
-
 .filter-button.active[data-platform="tiktok"] {
     border-color: rgba(37, 244, 238, 0.4);
-}
-
-.filter-button.active[data-platform="tiktok"] .chip-dot {
-    background: var(--tiktok);
-    box-shadow: 0 0 8px var(--tiktok);
 }
 
 .settings-rows {
@@ -627,7 +636,7 @@ h2 {
 }
 
 .small-button {
-    padding: 6px 10px;
+    padding: 5px 10px;
     font-size: 0.88rem;
 }
 
@@ -711,6 +720,8 @@ h2 {
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(124, 149, 184, 0.35) transparent;
 }
 
 .scroll-bottom {
@@ -790,7 +801,7 @@ h2 {
     border: 2px solid transparent;
     background:
         linear-gradient(rgba(145, 70, 255, 0.08), rgba(145, 70, 255, 0.08)) padding-box,
-        linear-gradient(#0d1626, #0d1626) padding-box,
+        linear-gradient(var(--notice-bg), var(--notice-bg)) padding-box,
         conic-gradient(
             from var(--twitch-rainbow-angle),
             rgba(255, 59, 59, 0.8), rgba(255, 177, 59, 0.8), rgba(245, 238, 58, 0.8), rgba(76, 217, 100, 0.8),
@@ -839,7 +850,9 @@ h2 {
 
 .platform-pill svg,
 .platform-pill img {
+    width: 18px;
     height: 16px;
+    object-fit: contain;
     vertical-align: middle;
 }
 
@@ -1424,7 +1437,7 @@ html.overlay-no-fade .message-card {
     animation: none;
 }
 
-/* Overlays the main page's empty top padding; expand mode goes edge-to-edge,
+/* Sits in the main page's top padding; expand mode goes edge-to-edge,
    so there it sits in flow and pushes the page down instead. */
 #announce-banner {
     position: fixed;
@@ -1543,11 +1556,11 @@ html.expand-mode .feed {
 
 /* Keeps the hype train percentage clear of the floating player/exit buttons. */
 body[data-mode="popout"] .hype-train-bar {
-    padding-right: 48px;
+    padding-right: 86px;
 }
 
 html.expand-mode .hype-train-bar {
-    padding-right: 86px;
+    padding-right: 124px;
 }
 
 html.expand-mode .player-controls {
@@ -1564,12 +1577,132 @@ html.player-open .player-controls {
     border-bottom: 1px solid var(--panel-border);
 }
 
-html.player-open #player-toggle {
-    margin-left: auto;
-}
-
 html.player-open .hype-train-bar {
     padding-right: 14px;
+}
+
+/* Cinema mode: video left, chat right, true black for OLED screens. */
+.cinema-resizer,
+.fullscreen-toggle.hidden,
+.cinema-toggle {
+    display: none;
+}
+
+.cinema-toggle svg,
+.fullscreen-toggle svg {
+    height: 16px;
+    width: 16px;
+}
+
+.cinema-toggle.active {
+    border-color: rgba(145, 70, 255, 0.65);
+}
+
+/* Keep in sync with cinemaScreen in app.js. */
+@media (min-width: 900px), (min-width: 700px) and (orientation: landscape) {
+    html.player-open .cinema-toggle {
+        display: flex;
+    }
+}
+
+/* Sources and viewer count left, buttons right. */
+html.player-open .player-controls {
+    justify-content: flex-end;
+}
+
+html.player-open .player-controls .viewer-badge,
+html.player-open .player-sources:has(+ .viewer-badge.hidden) {
+    margin-right: auto;
+}
+
+html.oled,
+html.cinema-mode {
+    --bg-strong: #000;
+    --panel: #000;
+    --notice-bg: #000;
+    --shadow: none;
+}
+
+html.oled,
+html.oled body,
+html.oled .hero,
+html.cinema-mode,
+html.cinema-mode body {
+    background: #000;
+}
+
+html.cinema-mode .app-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 7px clamp(260px, var(--cinema-chat, 360px), 50%);
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+html.cinema-mode .player-pane {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    display: flex;
+    align-items: center;
+    border: none;
+}
+
+html.cinema-mode .player-frame {
+    flex: 1;
+    min-width: 0;
+}
+
+html.cinema-mode .player-frame:has(iframe) {
+    height: 100%;
+}
+
+html.cinema-mode .player-frame iframe {
+    height: 100%;
+    max-height: none;
+    aspect-ratio: auto;
+}
+
+html.cinema-mode .cinema-resizer {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    display: block;
+    background: linear-gradient(var(--panel-border), var(--panel-border)) center / 1px 100% no-repeat;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+html.cinema-mode .cinema-resizer:hover,
+html.cinema-mode .cinema-resizer:focus-visible,
+html.cinema-resizing .cinema-resizer {
+    background-color: rgba(145, 70, 255, 0.45);
+    outline: none;
+}
+
+/* The iframe would otherwise swallow the drag. */
+html.cinema-resizing .player-frame iframe {
+    pointer-events: none;
+}
+
+html.cinema-mode .alerts-unlock {
+    grid-column: 3;
+    grid-row: 1;
+}
+
+html.cinema-mode .feed-panel {
+    grid-column: 3;
+    grid-row: 2;
+}
+
+/* Floats over the top of the chat, never over the video. */
+html.cinema-mode .player-controls {
+    grid-column: 3;
+    grid-row: 2;
+    align-self: start;
+    flex-wrap: wrap;
+    background: #000;
+}
+
+html.cinema-idle .player-controls:not(:hover, :has(:focus-visible)) {
+    opacity: 0;
+    pointer-events: none;
 }
 
 .feed-panel.expand-anim {
@@ -1585,6 +1718,40 @@ html.player-open .hype-train-bar {
 #expand-toggle svg {
     height: 12px;
     width: auto;
+}
+
+#watch-toggle {
+    margin-left: auto;
+    white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+    .feed-panel > .panel-header h2 {
+        white-space: nowrap;
+    }
+
+    #expand-toggle .button-label {
+        display: none;
+    }
+
+    #watch-toggle,
+    #expand-toggle {
+        flex-shrink: 0;
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 9px;
+        font-size: 0.84rem;
+    }
+
+    #expand-toggle {
+        width: 34px;
+        padding: 0;
+        margin-left: -5px;
+    }
+
+    #expand-toggle svg {
+        height: 14px;
+    }
 }
 
 .expand-exit {

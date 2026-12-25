@@ -38,6 +38,7 @@
     <link rel="stylesheet" href="styles.css">
     <script>
         if ((new URLSearchParams(location.search).get("expand") ?? "0") !== "0") document.documentElement.classList.add("expand-mode");
+        try { if (localStorage.getItem("oledBlack") === "true") document.documentElement.classList.add("oled"); } catch (_) {}
     </script>
 
     <script type="application/ld+json">
@@ -87,9 +88,10 @@
 
             <div class="side-column">
             <section class="panel channels-panel">
-                <div class="panel-header">
+                <details class="fold" data-fold="channels" open>
+                <summary class="panel-header">
                     <h2>Channels</h2>
-                </div>
+                </summary>
                 <form id="channels-form" class="channels-form">
                     <div class="channel-field" data-platform="twitch">
                         <span class="channel-label">Twitch</span>
@@ -121,21 +123,29 @@
                     </div>
                     <button type="submit" class="connect-button">Connect</button>
                 </form>
+                </details>
             </section>
 
             <section class="panel controls-panel">
-                <div class="panel-header">
+                <details class="fold" data-fold="filter" open>
+                <summary class="panel-header">
                     <h2>Filter</h2>
-                </div>
+                </summary>
                 <div class="filter-row">
-                    <button class="filter-button active" data-platform="twitch" type="button"><span class="chip-dot"></span>Twitch</button>
-                    <button class="filter-button active" data-platform="youtube" type="button"><span class="chip-dot"></span>YouTube</button>
-                    <button class="filter-button active" data-platform="kick" type="button"><span class="chip-dot"></span>Kick</button>
-                    <button class="filter-button active" data-platform="tiktok" type="button"><span class="chip-dot"></span>TikTok</button>
+                    <button class="filter-button active" data-platform="twitch" type="button"
+                        title="Twitch" aria-label="Twitch"></button>
+                    <button class="filter-button active" data-platform="youtube" type="button"
+                        title="YouTube" aria-label="YouTube"></button>
+                    <button class="filter-button active" data-platform="kick" type="button"
+                        title="Kick" aria-label="Kick"></button>
+                    <button class="filter-button active" data-platform="tiktok" type="button"
+                        title="TikTok" aria-label="TikTok"></button>
                 </div>
-                <div class="panel-header">
+                </details>
+                <details class="fold" data-fold="settings" open>
+                <summary class="panel-header">
                     <h2>Settings</h2>
-                </div>
+                </summary>
                 <div class="settings-rows">
                     <div class="settings-row">
                         <span class="settings-label">Platform</span>
@@ -163,6 +173,11 @@
                             title="Use 24-hour time format"></button>
                     </div>
                     <div class="settings-row">
+                        <span class="settings-label">OLED black</span>
+                        <button id="toggle-oled" class="switch" type="button"
+                            title="True black background, easy on OLED screens"></button>
+                    </div>
+                    <div class="settings-row">
                         <span class="settings-label">Text size <span id="font-size-value"
                                 class="font-size-value">16px</span></span>
                         <input id="font-size" class="font-slider" type="range" min="12" max="24" step="1" value="16"
@@ -184,13 +199,16 @@
                     </div>
                     <button id="clear-messages" class="settings-action" type="button">Clear chat</button>
                 </div>
+                </details>
             </section>
 
             <section class="panel status-panel">
-                <div class="panel-header">
+                <details class="fold" data-fold="status" open>
+                <summary class="panel-header">
                     <h2>Connector Status</h2>
-                </div>
+                </summary>
                 <div id="status-grid" class="status-grid"></div>
+                </details>
             </section>
 
             <section class="panel about-panel">
@@ -218,10 +236,12 @@
                 <div class="panel-header">
                     <h2>Unified Feed</h2>
                     <span class="viewer-badge hidden"></span>
+                    <button id="watch-toggle" class="ghost-button small-button" type="button"
+                        title="Watch the stream next to the chat">&#9654; Watch</button>
                     <button id="expand-toggle" class="ghost-button small-button" type="button"
-                        title="Expand the chat to fill the window">
+                        title="Expand the chat to fill the window" aria-label="Expand">
                         <svg viewBox="0 0 448 512" aria-hidden="true"><path fill="currentColor" d="M32 32C14.3 32 0 46.3 0 64v96c0 17.7 14.3 32 32 32s32-14.3 32-32V96h64c17.7 0 32-14.3 32-32s-14.3-32-32-32H32zM64 352c0-17.7-14.3-32-32-32s-32 14.3-32 32v96c0 17.7 14.3 32 32 32h96c17.7 0 32-14.3 32-32s-14.3-32-32-32H64v-64zM320 32c-17.7 0-32 14.3-32 32s14.3 32 32 32h64v64c0 17.7 14.3 32 32 32s32-14.3 32-32V64c0-17.7-14.3-32-32-32h-96zM448 352c0-17.7-14.3-32-32-32s-32 14.3-32 32v64h-64c-17.7 0-32 14.3-32 32s14.3 32 32 32h96c17.7 0 32-14.3 32-32v-96z"/></svg>
-                        Expand</button>
+                        <span class="button-label">Expand</span></button>
                 </div>
                 <div id="hype-train-bar" class="hype-train-bar hidden" role="status" aria-live="polite"
                     aria-hidden="true">
@@ -239,9 +259,13 @@
                 </div>
             </section>
         </main>
+        <div id="cinema-resizer" class="cinema-resizer" role="separator" aria-orientation="vertical"
+            aria-label="Chat width" tabindex="0"></div>
         <div class="player-controls">
             <div id="player-sources" class="player-sources hidden"></div>
             <span class="viewer-badge hidden"></span>
+            <button id="cinema-toggle" class="player-toggle cinema-toggle" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M3 5h18v14H3zM15 5v14"/></svg></button>
+            <button id="fullscreen-toggle" class="player-toggle fullscreen-toggle" type="button" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
             <button id="player-toggle" class="player-toggle" type="button" title="Show stream player">&#9654;</button>
             <button id="expand-exit" class="player-toggle expand-exit" type="button" title="Collapse the chat (Esc)">&#x2715;</button>
         </div>
@@ -276,7 +300,12 @@
                 <section>
                     <h3>Watch the stream</h3>
                     <ul>
-                        <li>When expanded, press <strong>&#9654;</strong> (top right) &mdash; starts muted</li>
+                        <li>Press <strong>&#9654; Watch</strong> above the chat &mdash; starts muted</li>
+                        <li>Cinema mode puts the video beside the chat on wide screens; drag the divider to
+                            resize</li>
+                        <li>The corner icon goes fullscreen with video and chat (not on iPhone &mdash; add the site
+                            to your home screen instead)</li>
+                        <li>The screen stays on while you watch</li>
                         <li>Click the platform icons to switch source</li>
                         <li>YouTube appears once the channel is live</li>
                     </ul>
@@ -308,7 +337,9 @@
                         <li>Twitch badges and 7TV/BTTV/FFZ emotes show automatically &mdash; toggle them in
                             Settings</li>
                         <li>Messages that @-mention a connected channel are highlighted</li>
-                        <li>Filter chips hide platforms in your view only</li>
+                        <li><strong>OLED black</strong> in Settings gives a true black background</li>
+                        <li>Click a panel heading to fold it away</li>
+                        <li>The platform logos under Filter hide chats in your view only</li>
                         <li>Deleted messages stay, with a strikethrough</li>
                         <li>The feed keeps the latest 200 messages</li>
                     </ul>
