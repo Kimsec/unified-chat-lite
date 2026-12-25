@@ -159,7 +159,7 @@ h2 {
 }
 
 .feed-panel > .panel-header {
-    padding: 6px 14px 2px;
+    padding: 6px 14px 4px;
     gap: 10px;
 }
 
@@ -775,6 +775,14 @@ h2 {
 
 .message-card:last-child {
     animation: fade-in 220ms ease;
+}
+
+.repeat-count {
+    margin-left: 6px;
+    color: var(--muted);
+    font-size: 0.82em;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
 .message-card.deleted {
