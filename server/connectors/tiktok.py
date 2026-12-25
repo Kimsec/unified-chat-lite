@@ -20,6 +20,7 @@ from TikTokLive.events import (
     ConnectEvent,
     GiftEvent,
     LiveEndEvent,
+    QuestionNewEvent,
     RoomUserSeqEvent,
 )
 
@@ -44,6 +45,23 @@ from ..models import Message
 try:
     from TikTokLive.client.web.web_settings import WebDefaults
     WebDefaults.web_client_cookies.pop("tt-target-idc", None)
+except Exception:
+    pass
+
+# Skip message types we never use: parsing them wastes CPU, and some
+# (WebcastLinkLayerMessage in TikTokLiveProto 0.2.2) fail and flood the log.
+USED_MESSAGES = {
+    "WebcastChatMessage",
+    "WebcastControlMessage",
+    "WebcastGiftMessage",
+    "WebcastQuestionNewMessage",
+    "WebcastRoomUserSeqMessage",
+    "WebcastSubNotifyMessage",
+}
+try:
+    from TikTokLive.events.proto_events import EVENT_MAPPINGS
+    for _method in EVENT_MAPPINGS.keys() - USED_MESSAGES:
+        del EVENT_MAPPINGS[_method]
 except Exception:
     pass
 
@@ -142,6 +160,19 @@ class TikTokChat:
                 kind="chat", message_id=_msg_id(event),
             )
 
+        @client.on(QuestionNewEvent)
+        async def _on_question(event: QuestionNewEvent) -> None:
+            question = event.data
+            if question is None or not question.content.strip():
+                return
+            user = question.user
+            author = getattr(user, "nickname", "") or getattr(user, "display_id", "") or "Unknown"
+            message_id = f"question-{question.question_id}" if question.question_id else _msg_id(event)
+            await self._publish(
+                name, author, user, f"Question: {question.content}",
+                kind="chat", message_id=message_id,
+            )
+
         @client.on(GiftEvent)
         async def _on_gift(event: GiftEvent) -> None:
             gift = event.gift
@@ -191,6 +222,8 @@ class TikTokChat:
             text=text,
             emotes=[],
             timestamp=int(time.time() * 1000),
-            author_login=str(getattr(user, "unique_id", "") or author).lower(),
+            author_login=str(
+                getattr(user, "unique_id", "") or getattr(user, "display_id", "") or author
+            ).lower(),
             kind=kind,
         ))
