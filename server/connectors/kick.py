@@ -66,6 +66,20 @@ def parse_kick_emotes(content: str) -> tuple[str, list[dict]]:
     return "".join(parts), emotes
 
 
+def reply_target(data: dict) -> str:
+    """Username a reply is aimed at, or "" for ordinary messages."""
+    if data.get("type") != "reply":
+        return ""
+    metadata = data.get("metadata")
+    if isinstance(metadata, str):
+        try:
+            metadata = json.loads(metadata)
+        except json.JSONDecodeError:
+            return ""
+    original = metadata.get("original_sender") if isinstance(metadata, dict) else None
+    return str(original.get("username") or "") if isinstance(original, dict) else ""
+
+
 def parse_timestamp(value: str) -> int:
     try:
         return int(datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp() * 1000)
@@ -331,6 +345,10 @@ class KickChat:
         sender = data.get("sender") or {}
         identity = sender.get("identity") or {}
         content = str(data.get("content") or "")
+        # Twitch puts the @name in the reply text itself; Kick only sends it as metadata.
+        target = reply_target(data)
+        if target and content.strip() and not content.lower().startswith(f"@{target.lower()}"):
+            content = f"@{target} {content}"
         text, emotes = parse_kick_emotes(content)
         if not emotes:
             text = text.strip()
