@@ -1,5 +1,5 @@
-fastapi
-uvicorn[standard]
-websockets
-curl_cffi
-TikTokLive>=7.0.1
+fastapi==0.168.5
+uvicorn[standard]==0.58.0
+websockets==17.4
+curl_cffi==0.17.1
+TikTokLive==7.0.1
