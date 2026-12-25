@@ -494,12 +494,40 @@ if (syncChannel) {
 
 // One row per visible line. A row holds several messages when repeats are grouped.
 const rowOf = new WeakMap(); // message -> row
+const messageOf = new WeakMap(); // line element -> its first message
 const repeatRows = new Map(); // repeat key -> newest row with that key
 const REPEAT_WINDOW_MS = 10000;
+
+// Hidden and highlighted users: "platform:login" -> { name, rule }. Stored only in this browser.
+const USER_RULES_STORAGE_KEY = "userRules";
+let userRules = readUserRules();
+
+function readUserRules() {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(USER_RULES_STORAGE_KEY) || "{}");
+    return new Map(Object.entries(stored || {}).filter(([, value]) => ["hide", "highlight"].includes(value?.rule)));
+  } catch (_) {
+    return new Map();
+  }
+}
+
+function userLogin(message) {
+  const login = message.author_login || message.author.toLowerCase();
+  return message.platform === "kick" ? login.replaceAll("_", "-") : login; // events carry the name, chat the slug
+}
+
+function userKey(message) {
+  return `${message.platform}:${userLogin(message)}`;
+}
+
+function userRule(message) {
+  return isOverlay ? undefined : userRules.get(userKey(message))?.rule;
+}
 
 function repeatKey(message) {
   if (!groupRepeats || isOverlay || message.kind === "system" || message.bits > 0) return "";
   if (mentionRegex?.test(message.text)) return ""; // messages to the streamer stay visible
+  if (userRule(message) === "highlight") return "";
   return JSON.stringify([message.platform, message.channel, message.text.trim()]);
 }
 
@@ -519,6 +547,7 @@ function updateRow(row) {
 // Returns the row when the message needs a new line, null when hidden or grouped into an earlier one.
 function createRow(message) {
   if (state.filters[message.platform] === false) return null;
+  if (message.kind !== "system" && userRule(message) === "hide") return null;
   const key = repeatKey(message);
   const repeat = key && repeatRows.get(key);
   if (repeat && message.timestamp - repeat.messages[0].timestamp <= REPEAT_WINDOW_MS) {
@@ -532,6 +561,7 @@ function createRow(message) {
   template.innerHTML = messageMarkup(message).trim();
   const row = { el: template.content.firstElementChild, key, messages: [message], live: 1 };
   rowOf.set(message, row);
+  messageOf.set(row.el, message);
   if (key) repeatRows.set(key, row);
   return row;
 }
@@ -587,6 +617,7 @@ function messageMarkup(message) {
   if (highlightMentions && message.kind !== "system" && mentionRegex?.test(message.text)) {
     messageClass += " mention";
   }
+  if (userRule(message) === "highlight") messageClass += " highlighted";
   if (message.kind === "system") {
     const paid = message.bits > 0 || Boolean(message.notice);
     const body = message.text
@@ -623,6 +654,141 @@ function renderMessages() {
   feedEl.replaceChildren(lines);
   if (feedPinned) feedEl.scrollTop = feedEl.scrollHeight;
 }
+
+function setUserRule(key, name, rule) {
+  if (rule) {
+    userRules.set(key, { name, rule });
+  } else {
+    userRules.delete(key);
+  }
+  try {
+    window.localStorage.setItem(USER_RULES_STORAGE_KEY, JSON.stringify(Object.fromEntries(userRules)));
+  } catch (_) {}
+  renderMessages();
+  renderUserRules();
+}
+
+// Popouts can change the rules too, so sync through storage events instead of broadcast().
+window.addEventListener("storage", (event) => {
+  if (event.key !== USER_RULES_STORAGE_KEY && event.key !== null) return;
+  userRules = readUserRules();
+  renderMessages();
+  renderUserRules();
+});
+
+function renderUserRules() {
+  for (const listEl of document.querySelectorAll(".user-rules")) {
+    const entries = [...userRules].filter(([, { rule }]) => rule === listEl.dataset.rule);
+    listEl.replaceChildren(...entries.map(([key, { name }]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "user-rule";
+      button.title = `${PLATFORM_NAMES[key.split(":")[0]] || ""} - click to remove`;
+      button.textContent = `${name} ✕`;
+      button.addEventListener("click", () => setUserRule(key, name, null));
+      return button;
+    }));
+  }
+}
+
+function profileUrl(message) {
+  const login = userLogin(message);
+  if (message.platform === "youtube") {
+    return login.startsWith("@") ? `https://www.youtube.com/${encodeURIComponent(login)}` : null;
+  }
+  if (!/^[a-z0-9._-]+$/.test(login)) return null;
+  return {
+    twitch: `https://www.twitch.tv/${login}`,
+    kick: `https://kick.com/${login}`,
+    tiktok: `https://www.tiktok.com/@${login}`,
+  }[message.platform];
+}
+
+let userCardEl = null;
+
+function closeUserCard() {
+  userCardEl?.remove();
+  userCardEl = null;
+}
+
+function openUserCard(message, anchor) {
+  closeUserCard();
+  const key = userKey(message);
+  const rule = userRules.get(key)?.rule;
+  const card = document.createElement("div");
+  card.className = "user-card panel";
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-label", message.author);
+  card.innerHTML = `
+    <div class="user-card-header">${platformMarkup(message.platform)}<strong></strong></div>
+    <div class="user-card-messages"></div>
+    <div class="user-card-actions"></div>`;
+  card.querySelector("strong").textContent = message.author;
+
+  const listEl = card.querySelector(".user-card-messages");
+  for (const item of state.messages.filter((other) => userKey(other) === key).slice(-30)) {
+    const line = document.createElement("div");
+    line.classList.toggle("deleted", item.deleted);
+    const time = document.createElement("span");
+    time.className = "message-time";
+    time.textContent = formatTime(item.timestamp);
+    const text = document.createElement("span");
+    text.textContent = item.text || item.notice;
+    line.append(time, text);
+    listEl.append(line);
+  }
+
+  const actionsEl = card.querySelector(".user-card-actions");
+  const addAction = (label, value) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.classList.toggle("active", rule === value);
+    button.addEventListener("click", () => {
+      setUserRule(key, message.author, rule === value ? null : value);
+      closeUserCard();
+    });
+    actionsEl.append(button);
+  };
+  addAction(rule === "highlight" ? "★ Highlighted" : "★ Highlight", "highlight");
+  addAction(rule === "hide" ? "⊘ Hidden" : "⊘ Hide", "hide");
+  const url = profileUrl(message);
+  if (url) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "↗ Profile";
+    actionsEl.append(link);
+  }
+
+  document.body.append(card);
+  userCardEl = card;
+  listEl.scrollTop = listEl.scrollHeight;
+  const from = anchor.getBoundingClientRect();
+  const below = from.bottom + 6;
+  const top = below + card.offsetHeight <= window.innerHeight - 8 ? below : from.top - card.offsetHeight - 6;
+  card.style.top = `${Math.max(8, Math.min(top, window.innerHeight - card.offsetHeight - 8))}px`;
+  card.style.left = `${Math.max(8, Math.min(from.left, window.innerWidth - card.offsetWidth - 8))}px`;
+}
+
+if (!isOverlay) {
+  feedEl.addEventListener("click", (event) => {
+    const nameEl = event.target.closest(".author-name");
+    const message = nameEl && messageOf.get(nameEl.closest(".message-card"));
+    if (message) openUserCard(message, nameEl);
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (userCardEl && !userCardEl.contains(event.target)) closeUserCard();
+  });
+  // Capture phase, so Esc closes the card before it collapses the expanded chat.
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !userCardEl) return;
+    event.stopPropagation();
+    closeUserCard();
+  }, true);
+}
+renderUserRules();
 
 function isNearBottom() {
   return feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight < 100;
@@ -810,7 +976,8 @@ class HubConnection {
         const kept = state.messages.filter(
           (m) => subscribed.has(`${m.platform}:${m.channel}`) && !incoming.has(m.id)
         );
-        const merged = kept.concat(payload.messages);
+        const clearedAt = readClearedAt();
+        const merged = kept.concat(payload.messages.filter((m) => m.timestamp > clearedAt));
         merged.sort((a, b) => a.timestamp - b.timestamp);
         state.messages = merged.slice(-MAX_VISIBLE_MESSAGES);
         state.statuses.clear();
@@ -940,19 +1107,20 @@ if (channelsFormEl) {
   }
 }
 
-// Collapsible side panels; only the closed ones are remembered.
+// Collapsible side panels; only those changed from their default in the HTML are remembered.
 const FOLDS_STORAGE_KEY = "closedPanels";
 const folds = [...document.querySelectorAll(".fold")];
+const openByDefault = new Set(folds.filter((fold) => fold.open));
 try {
-  const closed = JSON.parse(window.localStorage.getItem(FOLDS_STORAGE_KEY) || "[]");
-  for (const fold of folds) fold.open = !closed.includes(fold.dataset.fold);
+  const changed = JSON.parse(window.localStorage.getItem(FOLDS_STORAGE_KEY) || "[]");
+  for (const fold of folds) fold.open = openByDefault.has(fold) !== changed.includes(fold.dataset.fold);
 } catch (_) {}
 for (const fold of folds) {
   fold.addEventListener("toggle", () => {
     try {
       window.localStorage.setItem(
         FOLDS_STORAGE_KEY,
-        JSON.stringify(folds.filter((item) => !item.open).map((item) => item.dataset.fold))
+        JSON.stringify(folds.filter((item) => item.open !== openByDefault.has(item)).map((item) => item.dataset.fold))
       );
     } catch (_) {}
   });
@@ -970,9 +1138,24 @@ document.querySelectorAll(".filter-button[data-platform]").forEach((button) => {
   });
 });
 
+// Timestamp of the newest cleared message, so the server's backlog does not bring old ones back.
+const CLEARED_STORAGE_KEY = "clearedAt";
+
+function readClearedAt() {
+  try {
+    return Number(window.localStorage.getItem(CLEARED_STORAGE_KEY)) || 0;
+  } catch (_) {
+    return 0;
+  }
+}
+
 const clearBtn = document.getElementById("clear-messages");
 if (clearBtn) {
   clearBtn.addEventListener("click", () => {
+    try {
+      const newest = Math.max(readClearedAt(), ...state.messages.map((m) => m.timestamp));
+      window.localStorage.setItem(CLEARED_STORAGE_KEY, String(newest));
+    } catch (_) {}
     state.messages = [];
     renderMessages();
     broadcast({ type: "clear" });
