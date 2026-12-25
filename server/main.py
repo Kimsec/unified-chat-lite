@@ -32,6 +32,19 @@ CHANNEL_PATTERNS = {
     "tiktok": re.compile(r"^@?[a-z0-9._]{1,50}$"),
 }
 
+# Browsers may store pages and scripts but must check for a newer version, so a release
+# never mixes a new page with an old script. Unchanged files answer with an empty 304.
+REVALIDATE = {"Cache-Control": "no-cache"}
+
+
+class WebFiles(StaticFiles):
+    def file_response(self, full_path, *args, **kwargs):
+        response = super().file_response(full_path, *args, **kwargs)
+        if Path(full_path).suffix in (".html", ".js", ".css"):
+            response.headers.update(REVALIDATE)
+        return response
+
+
 # Site-wide announcement banner; in-memory on purpose — a restart clears it.
 ANNOUNCE_TOKEN = os.getenv("ANNOUNCE_TOKEN", "")
 ANNOUNCE_MAX_CHARS = 300
@@ -133,7 +146,7 @@ async def stats_endpoint() -> dict:
 @app.get("/popout")
 @app.get("/overlay")
 async def popout_page() -> FileResponse:
-    return FileResponse(WEB_DIR / "popout.html")
+    return FileResponse(WEB_DIR / "popout.html", headers=REVALIDATE)
 
 
 @app.get("/popout.html")
@@ -142,4 +155,4 @@ async def popout_legacy(request: Request) -> RedirectResponse:
     return RedirectResponse(f"/popout{query}", status_code=301)
 
 
-app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
+app.mount("/", WebFiles(directory=WEB_DIR, html=True), name="web")
