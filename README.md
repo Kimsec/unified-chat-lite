@@ -43,6 +43,8 @@ shareable as links: `https://unified-chat.com/?twitch=channelname&kick=channelna
 - **Expand** — one click fills the window with the chat; ✕ or Esc brings the
   page back. The state lives in the URL (`?expand=1`), so a bookmark or shared
   link opens straight into it.
+- **User menu** — click a name to see that user's recent messages, open their
+  profile, highlight or hide them. Kept only in your browser; undo under Settings.
 - **Combined viewers** — a badge sums the live viewers of every connected
   stream; hover for the per-platform split, also shown under Connector Status.
 - **Stream player** — press ▶ Watch to see Twitch, Kick or YouTube (once live)
@@ -55,7 +57,7 @@ shareable as links: `https://unified-chat.com/?twitch=channelname&kick=channelna
 - **Stays awake** — the screen doesn't turn off while you watch or, on phones,
   read the expanded chat.
 - **Alert sounds** — paste your StreamElements/Streamlabs alert overlay URLs
-  under Settings → Alert sounds and they play in the expanded chat. Stored
+  under Settings → Alerts and they play in the expanded chat. Stored
   only in your browser, never on the server.
 - **OBS overlay** — use `/overlay?twitch=channelname` as a transparent
   browser source with auto-fading messages (see parameters below).
