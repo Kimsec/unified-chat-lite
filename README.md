@@ -43,6 +43,7 @@ shareable as links: `https://unified-chat.com/?twitch=channelname&kick=channelna
 - **Expand** — one click fills the window with the chat; ✕ or Esc brings the
   page back. The state lives in the URL (`?expand=1`), so a bookmark or shared
   link opens straight into it.
+- **First message** — someone's first message ever in a Twitch channel is marked.
 - **User menu** — click a name to see that user's recent messages, open their
   profile, highlight or hide them. Kept only in your browser; undo under Settings.
 - **Combined viewers** — a badge sums the live viewers of every connected
@@ -64,7 +65,7 @@ shareable as links: `https://unified-chat.com/?twitch=channelname&kick=channelna
 - **Event notices** — subs, resubs, gift subs, raids, cheers with animated
   cheermotes, bits Power-ups and Hype Chats (Twitch), subs/gift subs/hosts/Kicks
   gifts (Kick), Super
-  Chats/Stickers and memberships (YouTube) render with a highlight border.
+  Chats/Stickers, gifts and memberships (YouTube) render with a highlight border.
 - **Hype Train** — a live progress bar (level + %) appears when a Twitch hype
   train is rolling, and fades out when it ends.
 - **Shared chat** — in Twitch dual streams, messages from the partner's chat
