@@ -147,62 +147,87 @@
                     <h2>Settings</h2>
                 </summary>
                 <div class="settings-rows">
-                    <div class="settings-row">
-                        <span class="settings-label">Platform</span>
-                        <button id="toggle-platform" class="switch" type="button"
-                            title="Show platform icon in messages"></button>
-                    </div>
-                    <div class="settings-row">
-                        <span class="settings-label">User badges</span>
-                        <button id="toggle-badges" class="switch" type="button"
-                            title="Show user badges (mod, sub, VIP...) in messages"></button>
-                    </div>
-                    <div class="settings-row">
-                        <span class="settings-label">7TV/BTTV/FFZ emotes</span>
-                        <button id="toggle-emotes" class="switch" type="button"
-                            title="Show 7TV / BTTV / FFZ emotes in Twitch and Kick messages"></button>
-                    </div>
-                    <div class="settings-row">
-                        <span class="settings-label">Highlight mentions</span>
-                        <button id="toggle-mentions" class="switch" type="button"
-                            title="Highlight messages that @-mention a connected channel"></button>
-                    </div>
-                    <div class="settings-row">
-                        <span class="settings-label">Group repeats</span>
-                        <button id="toggle-repeats" class="switch" type="button"
-                            title="Show the same message from several people as one line with a counter"></button>
-                    </div>
-                    <div class="settings-row">
-                        <span class="settings-label">24-hour clock</span>
-                        <button id="toggle-clock" class="switch" type="button"
-                            title="Use 24-hour time format"></button>
-                    </div>
-                    <div class="settings-row">
-                        <span class="settings-label">OLED black</span>
-                        <button id="toggle-oled" class="switch" type="button"
-                            title="True black background, easy on OLED screens"></button>
-                    </div>
-                    <div class="settings-row">
-                        <span class="settings-label">Text size <span id="font-size-value"
-                                class="font-size-value">16px</span></span>
-                        <input id="font-size" class="font-slider" type="range" min="12" max="24" step="1" value="16"
-                            title="Chat text size">
-                    </div>
-                    <div class="settings-row">
-                        <span class="settings-label">Alert sounds</span>
-                        <button id="alerts-edit" class="alerts-edit" type="button"
-                            title="Add alert sound overlays (StreamElements etc.)">+ Add</button>
-                    </div>
-                    <div id="alerts-editor" class="alerts-editor hidden">
-                        <div id="alerts-rows" class="alerts-rows"></div>
-                        <div class="alerts-actions">
-                            <button id="alerts-add-row" class="alerts-add-row" type="button">+ Add another</button>
-                            <button id="alerts-apply" class="alerts-apply" type="button">Apply</button>
+                    <details class="fold settings-group" data-fold="chat" open>
+                        <summary>Chat</summary>
+                        <div class="settings-group-rows">
+                            <div class="settings-row">
+                                <span class="settings-label">Highlight mentions</span>
+                                <button id="toggle-mentions" class="switch" type="button"
+                                    title="Highlight messages that @-mention a connected channel"></button>
+                            </div>
+                            <div class="settings-row">
+                                <span class="settings-label">Group repeats</span>
+                                <button id="toggle-repeats" class="switch" type="button"
+                                    title="Show the same message from several people as one line with a counter"></button>
+                            </div>
+                            <div class="settings-row">
+                                <span class="settings-label">Highlighted users</span>
+                                <span class="user-rules-empty">None</span>
+                            </div>
+                            <div class="user-rules" data-rule="highlight"></div>
+                            <div class="settings-row">
+                                <span class="settings-label">Hidden users</span>
+                                <span class="user-rules-empty">None</span>
+                            </div>
+                            <div class="user-rules" data-rule="hide"></div>
+                            <button id="clear-messages" class="settings-action" type="button">Clear chat</button>
                         </div>
-                        <p class="alerts-hint">Alert overlay URLs (StreamElements etc.) play their sound in the
-                            expanded chat. Stored only in this browser.</p>
-                    </div>
-                    <button id="clear-messages" class="settings-action" type="button">Clear chat</button>
+                    </details>
+                    <details class="fold settings-group" data-fold="appearance">
+                        <summary>Appearance</summary>
+                        <div class="settings-group-rows">
+                            <div class="settings-row">
+                                <span class="settings-label">Platform</span>
+                                <button id="toggle-platform" class="switch" type="button"
+                                    title="Show platform icon in messages"></button>
+                            </div>
+                            <div class="settings-row">
+                                <span class="settings-label">User badges</span>
+                                <button id="toggle-badges" class="switch" type="button"
+                                    title="Show user badges (mod, sub, VIP...) in messages"></button>
+                            </div>
+                            <div class="settings-row">
+                                <span class="settings-label">7TV/BTTV/FFZ emotes</span>
+                                <button id="toggle-emotes" class="switch" type="button"
+                                    title="Show 7TV / BTTV / FFZ emotes in Twitch and Kick messages"></button>
+                            </div>
+                            <div class="settings-row">
+                                <span class="settings-label">24-hour clock</span>
+                                <button id="toggle-clock" class="switch" type="button"
+                                    title="Use 24-hour time format"></button>
+                            </div>
+                            <div class="settings-row">
+                                <span class="settings-label">OLED black</span>
+                                <button id="toggle-oled" class="switch" type="button"
+                                    title="True black background, easy on OLED screens"></button>
+                            </div>
+                            <div class="settings-row">
+                                <span class="settings-label">Text size <span id="font-size-value"
+                                        class="font-size-value">16px</span></span>
+                                <input id="font-size" class="font-slider" type="range" min="12" max="24" step="1" value="16"
+                                    title="Chat text size">
+                            </div>
+                        </div>
+                    </details>
+                    <details class="fold settings-group" data-fold="alerts">
+                        <summary>Alerts</summary>
+                        <div class="settings-group-rows">
+                            <div class="settings-row">
+                                <span class="settings-label">Alert sounds</span>
+                                <button id="alerts-edit" class="alerts-edit" type="button"
+                                    title="Add alert sound overlays (StreamElements etc.)">+ Add</button>
+                            </div>
+                            <div id="alerts-editor" class="alerts-editor hidden">
+                                <div id="alerts-rows" class="alerts-rows"></div>
+                                <div class="alerts-actions">
+                                    <button id="alerts-add-row" class="alerts-add-row" type="button">+ Add another</button>
+                                    <button id="alerts-apply" class="alerts-apply" type="button">Apply</button>
+                                </div>
+                                <p class="alerts-hint">Alert overlay URLs (StreamElements etc.) play their sound in the
+                                    expanded chat. Stored only in this browser.</p>
+                            </div>
+                        </div>
+                    </details>
                 </div>
                 </details>
             </section>
@@ -318,7 +343,7 @@
                 <section>
                     <h3>Alert sounds</h3>
                     <ul>
-                        <li>Settings &rarr; Alert sounds: paste your alert overlay URL (StreamElements etc.) &mdash;
+                        <li>Settings &rarr; Alerts: paste your alert overlay URL (StreamElements etc.) &mdash;
                             its sound plays in the expanded chat</li>
                         <li>Click <strong>&#128266; Enable alert sound</strong> once per visit (browser rule)</li>
                         <li>Alert URLs stay in this browser &mdash; they are never part of the page link</li>
@@ -342,6 +367,7 @@
                         <li>Twitch badges and 7TV/BTTV/FFZ emotes show automatically &mdash; toggle them in
                             Settings</li>
                         <li>Messages that @-mention a connected channel are highlighted</li>
+                        <li>Click a name in the chat to see their messages, highlight or hide them</li>
                         <li><strong>Group repeats</strong> in Settings turns a wave of the same message into a
                             single line with a counter</li>
                         <li><strong>OLED black</strong> in Settings gives a true black background</li>
