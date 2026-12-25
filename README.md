@@ -82,6 +82,7 @@ All toggles live in the sidebar and are stored locally in the browser:
 | User badges | on | Twitch badges (mod, sub, VIP...) |
 | 7TV/BTTV/FFZ emotes | on | third-party emotes in Twitch and Kick chats |
 | Highlight mentions | on | highlight messages @-mentioning a connected channel |
+| Group repeats | off | the same message within 10 s becomes one line with a counter, whoever wrote it |
 | 24-hour clock | on | 24h vs 12h timestamps |
 | OLED black | off | true black background instead of dark blue |
 | Text size | 16 px | chat text size |
