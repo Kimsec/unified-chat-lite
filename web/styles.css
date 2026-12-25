@@ -1554,6 +1554,24 @@ html.expand-mode .player-controls {
     display: flex;
 }
 
+/* Player open: the controls become a toolbar above the video, so nothing covers the picture. */
+html.player-open .player-controls {
+    position: static;
+    order: -1;
+    flex-shrink: 0;
+    padding: 6px 8px;
+    opacity: 1;
+    border-bottom: 1px solid var(--panel-border);
+}
+
+html.player-open #player-toggle {
+    margin-left: auto;
+}
+
+html.player-open .hype-train-bar {
+    padding-right: 14px;
+}
+
 .feed-panel.expand-anim {
     position: relative;
     z-index: 50;

@@ -1084,6 +1084,7 @@ function savePlayerState() {
 
 function renderPlayer() {
   if (!playerPaneEl || isOverlay) return; // no player inside an OBS overlay
+  document.documentElement.classList.toggle("player-open", playerState.open && (isPopout || isExpanded));
   if (!isPopout && !isExpanded) {
     // Player only lives in the expanded chat on the main page; drop any playing iframe.
     playerPaneEl.classList.add("hidden");
