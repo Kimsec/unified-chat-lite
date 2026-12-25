@@ -383,6 +383,13 @@ function updateMentionRegex(channels) {
   mentionRegex = names.length ? new RegExp(`@(?:${names.join("|")})\\b`, "i") : null;
 }
 
+// The same text from anyone within a few seconds becomes one line with a counter; opt-in.
+const GROUP_REPEATS_STORAGE_KEY = "groupRepeats";
+let groupRepeats = false;
+try {
+  groupRepeats = window.localStorage.getItem(GROUP_REPEATS_STORAGE_KEY) === "true";
+} catch (_) {}
+
 // 24-hour clock by default; switchable in Settings.
 const CLOCK_STORAGE_KEY = "use24hClock";
 let use24hClock = readClockPreference();
@@ -467,6 +474,10 @@ if (syncChannel) {
         highlightMentions = Boolean(payload.value);
         renderMessages();
         break;
+      case "groupRepeats":
+        groupRepeats = Boolean(payload.value);
+        renderMessages();
+        break;
       case "alertUrls":
         applyPopoutAlerts(payload.urls);
         break;
@@ -481,30 +492,87 @@ if (syncChannel) {
   });
 }
 
-function addMessage(message) {
-  const wasNearBottom = isNearBottom();
-  state.messages.push(message);
-  const limit = wasNearBottom ? MAX_VISIBLE_MESSAGES : MAX_VISIBLE_MESSAGES * 5;
-  if (state.messages.length > limit) {
-    state.messages = state.messages.slice(-limit);
+// One row per visible line. A row holds several messages when repeats are grouped.
+const rowOf = new WeakMap(); // message -> row
+const repeatRows = new Map(); // repeat key -> newest row with that key
+const REPEAT_WINDOW_MS = 10000;
+
+function repeatKey(message) {
+  if (!groupRepeats || isOverlay || message.kind === "system" || message.bits > 0) return "";
+  if (mentionRegex?.test(message.text)) return ""; // messages to the streamer stay visible
+  return JSON.stringify([message.platform, message.channel, message.text.trim()]);
+}
+
+function updateRow(row) {
+  const left = row.messages.filter((message) => !message.deleted).length;
+  const count = left || row.messages.length;
+  row.el.classList.toggle("deleted", !left);
+  let countEl = row.el.querySelector(".repeat-count");
+  if (count > 1 && !countEl) {
+    countEl = document.createElement("span");
+    countEl.className = "repeat-count";
+    row.el.querySelector(".message-topline").append(countEl);
   }
-  renderMessages();
-  if (!wasNearBottom) {
+  if (countEl) countEl.textContent = count > 1 ? `×${count}` : "";
+}
+
+// Returns the row when the message needs a new line, null when hidden or grouped into an earlier one.
+function createRow(message) {
+  if (state.filters[message.platform] === false) return null;
+  const key = repeatKey(message);
+  const repeat = key && repeatRows.get(key);
+  if (repeat && message.timestamp - repeat.messages[0].timestamp <= REPEAT_WINDOW_MS) {
+    repeat.messages.push(message);
+    repeat.live += 1;
+    rowOf.set(message, repeat);
+    updateRow(repeat);
+    return null;
+  }
+  const template = document.createElement("template");
+  template.innerHTML = messageMarkup(message).trim();
+  const row = { el: template.content.firstElementChild, key, messages: [message], live: 1 };
+  rowOf.set(message, row);
+  if (key) repeatRows.set(key, row);
+  return row;
+}
+
+// Removes the lines of messages that left state.messages.
+function dropRows(messages) {
+  for (const message of messages) {
+    const row = rowOf.get(message);
+    if (!row) continue;
+    row.live -= 1;
+    if (row.live) continue;
+    row.el.remove();
+    if (repeatRows.get(row.key) === row) repeatRows.delete(row.key);
+  }
+  if (!feedEl.firstElementChild) renderMessages();
+}
+
+function addMessage(message) {
+  state.messages.push(message);
+  const row = createRow(message);
+  if (row) {
+    feedEl.querySelector(".empty-state")?.remove();
+    feedEl.append(row.el);
+  }
+  const limit = feedPinned ? MAX_VISIBLE_MESSAGES : MAX_VISIBLE_MESSAGES * 5;
+  if (state.messages.length > limit) dropRows(state.messages.splice(0, state.messages.length - limit));
+  if (feedPinned) {
+    feedEl.scrollTop = feedEl.scrollHeight;
+  } else if (row) {
     unseenCount += 1;
     updateScrollButton();
   }
 }
 
 function markDeleted(predicate) {
-  const deletedIds = [];
   for (const message of state.messages) {
-    if (predicate(message) && !message.deleted) {
-      message.deleted = true;
-      deletedIds.push(message.id);
-    }
+    if (message.deleted || !predicate(message)) continue;
+    message.deleted = true;
+    const row = rowOf.get(message);
+    if (row) updateRow(row);
   }
-  if (!deletedIds.length) return;
-  renderMessages();
 }
 
 // Negative delay resumes the fade mid-life after a DOM rebuild.
@@ -514,46 +582,46 @@ function overlayFadeStyle(message) {
   return ` style="animation-delay: ${OVERLAY_FADE_MS - OVERLAY_FADE_OUT_MS - age}ms"`;
 }
 
-function renderMessages() {
-  const visibleMessages = state.messages.filter((message) => state.filters[message.platform] !== false);
+function messageMarkup(message) {
+  let messageClass = message.deleted ? "message-card deleted" : "message-card";
+  if (highlightMentions && message.kind !== "system" && mentionRegex?.test(message.text)) {
+    messageClass += " mention";
+  }
+  if (message.kind === "system") {
+    const paid = message.bits > 0 || Boolean(message.notice);
+    const body = message.text
+      ? `<span class="message-text${paid ? "" : " system-notice-text"}">${renderMessageText(message.text, message.emotes, message.platform, message.bits)}</span>`
+      : "";
+    return `
+      <article class="${messageClass} system-notice" data-platform="${message.platform}"${overlayFadeStyle(message)}>
+        <span class="message-topline"><span class="message-time">${formatTime(message.timestamp)}</span> ${showPlatform ? platformMarkup(message.platform) : ""}${sourceAvatarMarkup(message)}${paid ? `${paidNoticeMarkup(message)} ` : ""}${body}</span>
+      </article>
+    `;
+  }
+  const readableColor = ensureReadableColor(message.color);
+  const authorStyle = readableColor ? `style="color:${readableColor}"` : "";
+  return `
+    <article class="${messageClass}" data-platform="${message.platform}"${overlayFadeStyle(message)}>
+      <span class="message-topline"><span class="message-time">${formatTime(message.timestamp)}</span> ${showPlatform ? platformMarkup(message.platform) : ""}${sourceAvatarMarkup(message)}${badgesMarkup(message)}<span class="author-name" ${authorStyle}>${escapeHtml(message.author)}:</span> <span class="message-text">${renderMessageText(message.text, message.emotes, message.platform, message.bits)}</span></span>
+    </article>
+  `;
+}
 
-  if (!visibleMessages.length) {
+// Full redraw, for when settings or filters change; new messages go through addMessage.
+function renderMessages() {
+  repeatRows.clear();
+  const lines = document.createDocumentFragment();
+  for (const message of state.messages) {
+    rowOf.delete(message); // hidden platforms must not keep an old row
+    const row = createRow(message);
+    if (row) lines.append(row.el);
+  }
+  if (!lines.firstElementChild) {
     feedEl.innerHTML = `<div class="empty-state">No messages yet. Connect to a channel to get started.</div>`;
     return;
   }
-
-  const wasNearBottom = isNearBottom();
-
-  feedEl.innerHTML = visibleMessages.map((message) => {
-    let messageClass = message.deleted ? "message-card deleted" : "message-card";
-    if (highlightMentions && message.kind !== "system" && mentionRegex?.test(message.text)) {
-      messageClass += " mention";
-    }
-    if (message.kind === "system") {
-      const paid = message.bits > 0 || Boolean(message.notice);
-      const body = message.text
-        ? `<span class="message-text${paid ? "" : " system-notice-text"}">${renderMessageText(message.text, message.emotes, message.platform, message.bits)}</span>`
-        : "";
-      return `
-        <article class="${messageClass} system-notice" data-platform="${message.platform}"${overlayFadeStyle(message)}>
-          <span class="message-topline"><span class="message-time">${formatTime(message.timestamp)}</span> ${showPlatform ? platformMarkup(message.platform) : ""}${sourceAvatarMarkup(message)}${paid ? `${paidNoticeMarkup(message)} ` : ""}${body}</span>
-        </article>
-      `;
-    }
-    const readableColor = ensureReadableColor(message.color);
-    const authorStyle = readableColor ? `style="color:${readableColor}"` : "";
-    return `
-      <article class="${messageClass}" data-platform="${message.platform}"${overlayFadeStyle(message)}>
-        <span class="message-topline"><span class="message-time">${formatTime(message.timestamp)}</span> ${showPlatform ? platformMarkup(message.platform) : ""}${sourceAvatarMarkup(message)}${badgesMarkup(message)}<span class="author-name" ${authorStyle}>${escapeHtml(message.author)}:</span> <span class="message-text">${renderMessageText(message.text, message.emotes, message.platform, message.bits)}</span></span>
-      </article>
-    `;
-  }).join("");
-
-  requestAnimationFrame(() => {
-    if (wasNearBottom) {
-      feedEl.scrollTop = feedEl.scrollHeight;
-    }
-  });
+  feedEl.replaceChildren(lines);
+  if (feedPinned) feedEl.scrollTop = feedEl.scrollHeight;
 }
 
 function isNearBottom() {
@@ -1031,6 +1099,20 @@ if (fontSlider) {
       window.localStorage.setItem(CHAT_FONT_STORAGE_KEY, String(chatFontPx));
     } catch (_) {}
     broadcast({ type: "chatFont", value: chatFontPx });
+  });
+}
+
+const toggleRepeats = document.getElementById("toggle-repeats");
+if (toggleRepeats) {
+  toggleRepeats.classList.toggle("active", groupRepeats);
+  toggleRepeats.addEventListener("click", () => {
+    groupRepeats = !groupRepeats;
+    toggleRepeats.classList.toggle("active", groupRepeats);
+    try {
+      window.localStorage.setItem(GROUP_REPEATS_STORAGE_KEY, String(groupRepeats));
+    } catch (_) {}
+    renderMessages();
+    broadcast({ type: "groupRepeats", value: groupRepeats });
   });
 }
 
@@ -1567,11 +1649,10 @@ if (isPopout) {
     // Prune messages the fade animation has already hidden.
     setInterval(() => {
       const cutoff = Date.now() - OVERLAY_FADE_MS;
-      const kept = state.messages.filter((message) => new Date(message.timestamp).getTime() >= cutoff);
-      if (kept.length !== state.messages.length) {
-        state.messages = kept;
-        renderMessages();
-      }
+      const expired = state.messages.filter((message) => new Date(message.timestamp).getTime() < cutoff);
+      if (!expired.length) return;
+      state.messages = state.messages.filter((message) => !expired.includes(message));
+      dropRows(expired);
     }, 1000);
   }
 } else {
