@@ -6,3 +6,6 @@ services:
     restart: unless-stopped
     ports:
       - "8100:8000"
+    environment:
+      - ANNOUNCE_TOKEN=${ANNOUNCE_TOKEN:-}
+      - SIGN_API_KEY=${SIGN_API_KEY:-}

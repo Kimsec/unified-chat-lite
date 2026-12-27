@@ -133,21 +133,19 @@ services:
     restart: unless-stopped
     ports:
       - "8100:8000"
+    environment:
+      - ANNOUNCE_TOKEN=${ANNOUNCE_TOKEN:-}
+      - SIGN_API_KEY=${SIGN_API_KEY:-}
 ```
 Run `docker compose up -d`
+
+Both variables are optional. Put them in a `.env` file next to `docker-compose.yml`, then run `docker compose up -d` again.
 
 ### Announcement banner (optional)
 
 Push a site-wide banner (e.g. "The app is updating in a moment — please refresh in a few seconds") without restarting. Off by default; mainly useful when hosting for other people.
 
-To enable, add to the service in `docker-compose.yml`:
-
-```yaml
-    environment:
-      - ANNOUNCE_TOKEN=${ANNOUNCE_TOKEN:-}
-```
-
-Put the secret in a `.env` file next to it (`ANNOUNCE_TOKEN=<openssl rand -hex 32>`), then `docker compose up -d`.
+To enable, set `ANNOUNCE_TOKEN=<openssl rand -hex 32>` in `.env`.
 
 Usage, from the machine running Docker (or your public domain — the token is the gate):
 
@@ -159,6 +157,10 @@ curl -X POST http://localhost:8100/announce \
 
 - Clear: same call with `"text":""` (a restart also clears it)
 - Without a token configured the endpoint answers 404
+
+### More TikTok connections (optional)
+
+TikTok connections are signed by [Euler Stream](https://www.eulerstream.com/pricing), which allows only a few per minute and 100 per day without a key. Hosting for many people? Create a free account and set `SIGN_API_KEY=<your key>` in `.env`.
 
 
 
