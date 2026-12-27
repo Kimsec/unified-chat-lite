@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.websockets import WebSocketState
 
 from .connectors.kick import KickChat
 from .connectors.tiktok import TikTokChat
@@ -79,7 +80,8 @@ async def viewer_socket(websocket: WebSocket) -> None:
     if announcement["text"]:
         await viewer.send({"type": "announce", "text": announcement["text"]})
     try:
-        while True:
+        # A failed send to a viewer who left also ends the connection.
+        while websocket.application_state == WebSocketState.CONNECTED:
             payload = await websocket.receive_json()
             if isinstance(payload, dict) and payload.get("type") == "subscribe":
                 await handle_subscribe(viewer, payload.get("channels") or {})
