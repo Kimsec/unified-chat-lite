@@ -10,6 +10,7 @@ is not live we recheck every 60s, like the YouTube connector.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import random
 import time
@@ -30,12 +31,25 @@ except ImportError:  # TikTokLive < 7 used the old name
     from TikTokLive.events import SubscribeEvent
 
 try:
-    from TikTokLive.client.errors import UserNotFoundError, UserOfflineError
+    from TikTokLive.client.errors import (
+        SignatureRateLimitError,
+        UserNotFoundError,
+        UserOfflineError,
+    )
 except Exception:  # library layout changed — fall back to generic handling
+    class SignatureRateLimitError(Exception):  # type: ignore[no-redef]
+        pass
+
     class UserOfflineError(Exception):  # type: ignore[no-redef]
         pass
 
     class UserNotFoundError(Exception):  # type: ignore[no-redef]
+        pass
+
+try:
+    from TikTokLive.client.web.routes.fetch_room_id_live_html import FailedParseRoomIdError
+except ImportError:
+    class FailedParseRoomIdError(Exception):  # type: ignore[no-redef]
         pass
 
 from ..models import Message
@@ -68,12 +82,30 @@ except Exception:
 logger = logging.getLogger(__name__)
 
 OFFLINE_RECHECK_SECONDS = 60
+RATE_LIMIT_MAX_WAIT = 3600
+LOOKUP_MIN_WAIT = 30
+LOOKUP_MAX_WAIT = 300
 
 
 def _msg_id(event) -> str | None:
     """Webcast message id — on event.common since TikTokLive 7."""
     msg_id = getattr(getattr(event, "common", None), "msg_id", None)
     return str(msg_id) if msg_id else None
+
+
+def _rate_limit_wait(exc: Exception) -> int:
+    """Seconds until the signing service accepts us again. Read from the header:
+    the library's own retry_after returns the remaining quota instead."""
+    try:
+        seconds = int(exc.response.headers["Retry-After"])
+    except (AttributeError, KeyError, ValueError):
+        seconds = 60
+    # The jitter keeps waiting channels from all retrying at once.
+    return min(max(seconds, 5), RATE_LIMIT_MAX_WAIT) + random.randint(1, 15)
+
+
+def _wait_text(seconds: int) -> str:
+    return f"{seconds}s" if seconds < 120 else f"{round(seconds / 60)} min"
 
 
 class TikTokChat:
@@ -126,11 +158,37 @@ class TikTokChat:
                     f"No TikTok user named @{name.lstrip('@')}",
                 )
                 return
+            except SignatureRateLimitError as exc:
+                await self._teardown(client)
+                wait = _rate_limit_wait(exc)
+                logger.warning("tiktok connection limit reached, retrying in %ds", wait)
+                await self.hub.publish_status(
+                    self.platform, name, "warn", "rate limited",
+                    f"TikTok connection limit reached — retrying in {_wait_text(wait)}",
+                )
+                await asyncio.sleep(wait)
+            except (json.JSONDecodeError, FailedParseRoomIdError) as exc:
+                # TikTok answers with an empty or captcha page when it blocks the
+                # server's IP. Retrying fast, or all at once, could prolong that.
+                await self._teardown(client)
+                backoff = max(backoff, LOOKUP_MIN_WAIT)
+                wait = int(backoff * random.uniform(1, 1.5))
+                logger.warning(
+                    "tiktok lookup got no usable answer (page: %s, api: %s), retrying in %ds",
+                    type(exc.__cause__).__name__, type(exc).__name__, wait,
+                )
+                await self.hub.publish_status(
+                    self.platform, name, "warn", "no answer",
+                    f"TikTok isn't answering — retrying in {_wait_text(wait)}",
+                )
+                await asyncio.sleep(wait)
+                backoff = min(backoff * 2, LOOKUP_MAX_WAIT)
             except Exception as exc:
                 await self._teardown(client)
-                logger.warning("tiktok error for %s: %s", name, exc)
+                error = str(exc) or type(exc).__name__
+                logger.warning("tiktok error for %s: %s", name, error)
                 await self.hub.publish_status(
-                    self.platform, name, "error", "error", f"{exc} — retrying in {int(backoff)}s"
+                    self.platform, name, "error", "error", f"{error} — retrying in {int(backoff)}s"
                 )
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 120.0)
