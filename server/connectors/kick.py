@@ -35,6 +35,7 @@ TOKEN_API = "https://web.kick.com/api/v1/realtime/auth/connection"
 FALLBACK_PUSHER = ("34bf7a0ff419a2a775b9", "us2")
 CHANNEL_API = "https://kick.com/api/v2/channels/{slug}"
 VIEWER_POLL_SECONDS = 60
+ALREADY_SUBSCRIBED = 105  # Centrifugo error code
 
 CHAT_EVENT = "App\\Events\\ChatMessageEvent"
 DELETED_EVENT = "App\\Events\\MessageDeletedEvent"
@@ -297,12 +298,13 @@ class KickChat:
         """Translate Centrifugo replies to the Pusher frames they correspond to."""
         name = self._pending.pop(reply.get("id"), None)
         push = reply.get("push") or {}
-        if name and "error" not in reply:
+        error = reply.get("error")
+        if name and (not error or error.get("code") == ALREADY_SUBSCRIBED):
             await self._handle_frame({"event": "pusher_internal:subscription_succeeded", "channel": name})
         elif name and name.startswith("chatrooms."):
             # Kick allows 128 channels per socket; let the other provider take over.
             self._live = False
-            raise RuntimeError(f"subscription refused: {reply['error']}")
+            raise RuntimeError(f"subscription refused: {error}")
         elif isinstance((push.get("pub") or {}).get("data"), dict):
             await self._handle_frame({**push["pub"]["data"], "channel": push.get("channel")})
 
