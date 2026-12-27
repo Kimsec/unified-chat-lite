@@ -580,6 +580,8 @@ function dropRows(messages) {
 }
 
 function addMessage(message) {
+  // A restarted server fetches YouTube's recent messages again.
+  if (state.messages.some((m) => m.id === message.id && m.platform === message.platform)) return;
   state.messages.push(message);
   const row = createRow(message);
   if (row) {
